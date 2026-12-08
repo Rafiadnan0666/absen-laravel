@@ -12,10 +12,10 @@
 <body class="font-mono bg-neo-bg min-h-screen">
     <div style="background:#000;border-bottom:3px solid #000;overflow:hidden;padding:14px 0;">
         <div style="display:flex;animation:scroll 15s linear infinite;white-space:nowrap;">
-            <span style="color:#fee440;font-size:15px;font-weight:700;margin-right:60px;">⚡ ATTENDANCE • GPS TRACKING • LEAVE MANAGEMENT • PAYROLL • REIMBURSEMENTS • EMPLOYEES • HR PANEL • ADMIN • ANALYTICS • SHIFTS • DEPARTMENTS • ROLES • LEAFLET MAPS • LARAVEL 13 •</span>
-            <span style="color:#fee440;font-size:15px;font-weight:700;margin-right:60px;">⚡ ATTENDANCE • GPS TRACKING • LEAVE MANAGEMENT • PAYROLL • REIMBURSEMENTS • EMPLOYEES • HR PANEL • ADMIN • ANALYTICS • SHIFTS • DEPARTMENTS • ROLES • LEAFLET MAPS • LARAVEL 13 •</span>
-            <span style="color:#fee440;font-size:15px;font-weight:700;margin-right:60px;">⚡ ATTENDANCE • GPS TRACKING • LEAVE MANAGEMENT • PAYROLL • REIMBURSEMENTS • EMPLOYEES • HR PANEL • ADMIN • ANALYTICS • SHIFTS • DEPARTMENTS • ROLES • LEAFLET MAPS • LARAVEL 13 •</span>
-            <span style="color:#fee440;font-size:15px;font-weight:700;margin-right:60px;">⚡ ATTENDANCE • GPS TRACKING • LEAVE MANAGEMENT • PAYROLL • REIMBURSEMENTS • EMPLOYEES • HR PANEL • ADMIN • ANALYTICS • SHIFTS • DEPARTMENTS • ROLES • LEAFLET MAPS • LARAVEL 13 •</span>
+            <span style="color:#fee440;font-size:15px;font-weight:700;margin-right:60px;">⚡ ATTENDANCE • GPS TRACKING • LEAVE MANAGEMENT • PAYROLL • REIMBURSEMENTS • EMPLOYEES • HR PANEL • ADMIN • ANALYTICS • SHIFTS • DEPARTMENTS • ROLES • LEAFLET MAPS • LARAVEL 12 •</span>
+            <span style="color:#fee440;font-size:15px;font-weight:700;margin-right:60px;">⚡ ATTENDANCE • GPS TRACKING • LEAVE MANAGEMENT • PAYROLL • REIMBURSEMENTS • EMPLOYEES • HR PANEL • ADMIN • ANALYTICS • SHIFTS • DEPARTMENTS • ROLES • LEAFLET MAPS • LARAVEL 12 •</span>
+            <span style="color:#fee440;font-size:15px;font-weight:700;margin-right:60px;">⚡ ATTENDANCE • GPS TRACKING • LEAVE MANAGEMENT • PAYROLL • REIMBURSEMENTS • EMPLOYEES • HR PANEL • ADMIN • ANALYTICS • SHIFTS • DEPARTMENTS • ROLES • LEAFLET MAPS • LARAVEL 12 •</span>
+            <span style="color:#fee440;font-size:15px;font-weight:700;margin-right:60px;">⚡ ATTENDANCE • GPS TRACKING • LEAVE MANAGEMENT • PAYROLL • REIMBURSEMENTS • EMPLOYEES • HR PANEL • ADMIN • ANALYTICS • SHIFTS • DEPARTMENTS • ROLES • LEAFLET MAPS • LARAVEL 12 •</span>
         </div>
     </div>
     <style>@keyframes scroll{0%{transform:translateX(0)}100%{transform:translateX(-25%)}}</style>
@@ -47,7 +47,7 @@
         <div class="neo-container">
             <div style="text-align:center;margin-bottom:50px;">
                 <div style="display:inline-block;background:#fee440;border:2px solid #000;padding:10px 20px;font-size:13px;font-weight:700;margin-bottom:24px;">
-                    ⚡ LARAVEL 13 • GPS TRACKING • LEAFLET MAPS
+                    ⚡ LARAVEL 12 • GPS TRACKING • LEAFLET MAPS
                 </div>
                 <h1 style="font-size:56px;font-weight:800;color:#000;margin-bottom:20px;line-height:1.05;">
                     Attendance &<br>
@@ -122,7 +122,7 @@
             <div class="neo-card-yellow" style="padding:28px;margin-bottom:50px;text-align:center;">
                 <div style="font-size:16px;font-weight:800;margin-bottom:12px;">🛠️ TECHNOLOGY STACK</div>
                 <div style="font-size:14px;font-weight:600;color:#000;">
-                    Laravel 13 • PHP 8.3 • Tailwind CSS • Alpine.js • Leaflet Maps • MySQL • Font Awesome
+                    Laravel 12 • PHP 8.3 • Tailwind CSS • Alpine.js • Leaflet Maps • MySQL • Font Awesome
                 </div>
             </div>
 
