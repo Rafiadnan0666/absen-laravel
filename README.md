@@ -152,7 +152,7 @@ php artisan queue:work
 # Login: admin@example.com / password
 ```
 
-## Setup Workflow
+## Setup Workflow (Admin Configuration)
 
 ### Initial System Configuration (Admin Only)
 
@@ -354,6 +354,7 @@ Default departments, job titles, shifts, locations, salary rules, and overtime r
 |-------|-----------|
 | Backend | Laravel 12.x (PHP 8.2+) |
 | Frontend | Tailwind CSS 3.x, Alpine.js 3.x |
+| Design System | **Neuro-brutalism** (custom components in `resources/css/app.css`) |
 | Maps | Leaflet.js (OpenStreetMap) with Nominatim Geocoder |
 | Database | MySQL 8.0+ |
 | Authentication | Laravel Breeze + Sanctum (web session + API tokens) |
@@ -392,79 +393,15 @@ See [ERD.md](ERD.md) for the complete Entity Relationship Diagram with Mermaid v
 
 ### Steps
 
-1. **Clone the repository**
-   ```bash
-   git clone https://github.com/Rafiadnan0666/absen-laravel.git
-   cd absen-laravel
-   ```
+See [Quick Start](#quick-start) for the complete setup commands.
 
-2. **Install PHP dependencies**
-   ```bash
-   composer install
-   ```
-
-3. **Install NPM dependencies**
-   ```bash
-   npm install
-   ```
-
-4. **Configure environment**
-   ```bash
-   cp .env.example .env
-   ```
-   
-   Edit `.env` with your database credentials:
-   ```
-   DB_CONNECTION=mysql
-   DB_HOST=127.0.0.1
-   DB_PORT=3306
-   DB_DATABASE=abs
-   DB_USERNAME=root
-   DB_PASSWORD=your_password
-   ```
-
-5. **Generate application key**
-   ```bash
-   php artisan key:generate
-   ```
-
-6. **Run migrations**
-   ```bash
-   # Default data (roles, permissions, departments, job titles, shifts,
-   # office location, salary rules, overtime rules) is seeded automatically.
-   php artisan migrate
-   ```
-
-7. **Optional: re-run the idempotent seeders**
-   ```bash
-   php artisan db:seed
-   ```
-
-   For a full reset:
-   ```bash
-   php artisan migrate:fresh --seed
-   ```
-
-8. **Build frontend assets**
-   ```bash
-   npm run build
-   ```
-
-9. **Start the development server**
-   ```bash
-   php artisan serve
-   ```
-
-10. **Start the queue worker** (for queued emails)
-    ```bash
-    php artisan queue:work
-    ```
-
-11. **Access the application**
-    - Visit: `http://localhost:8000`
-    - Admin Login: `admin@example.com` / `password`
-    - HR Login: `hr@example.com` / `password`
-    - Employee Login: `employee@example.com` / `password`
+For production, also run:
+```bash
+php artisan config:cache
+php artisan route:cache
+php artisan view:cache
+php artisan optimize
+```
 
 ## Default Roles
 
@@ -518,12 +455,15 @@ abs/
 │   ├── Models/              # Eloquent models
 │   ├── Services/            # Payroll and business logic services
 │   └── Providers/           # Service providers
-├── resources/views/
-│   ├── admin/               # Admin panel views
-│   ├── hr/                  # HR panel views
-│   ├── employee/            # Employee panel views
-│   ├── components/          # Reusable Blade components
-│   └── layouts/             # Shared layouts
+├── resources/
+│   ├── css/app.css          # Neuro-brutalism design system
+│   ├── js/app.js            # Alpine.js + Chart.js entry
+│   └── views/
+│       ├── admin/           # Admin panel views
+│       ├── hr/              # HR panel views
+│       ├── employee/        # Employee panel views
+│       ├── components/      # Reusable Blade components
+│       └── layouts/         # Shared layouts
 ├── routes/
 │   ├── web.php              # Main routes
 │   ├── api.php              # API routes (Sanctum)
@@ -534,7 +474,6 @@ abs/
 ├── lang/                    # English and Indonesian translations
 ├── tests/                   # PHPUnit tests (17 test files, 95 passing)
 └── public/
-    ├── assets/              # CSS, JS, images
     └── build/               # Compiled assets (Vite)
 ```
 
