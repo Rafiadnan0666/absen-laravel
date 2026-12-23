@@ -14,8 +14,7 @@ class CheckHRRole
             return redirect('/login');
         }
 
-        $role = Auth::user()->role->nama_role;
-        if ($role !== 'hr' && $role !== 'admin') {
+        if (!Auth::user()->isStaff()) {
             return redirect('/dashboard')->with('error', 'Access denied. HR only.');
         }
 

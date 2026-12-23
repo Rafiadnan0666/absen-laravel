@@ -105,7 +105,7 @@ class AttendanceController extends Controller
             $shiftStart = Carbon::parse($userShift->shift->jam_masuk);
             if ($now->format('H:i:s') > $shiftStart->format('H:i:s')) {
                 $status = 'late';
-                $menitTelat = $now->diffInMinutes($shiftStart);
+                $menitTelat = (int) $shiftStart->diffInMinutes($now);
             }
         }
 

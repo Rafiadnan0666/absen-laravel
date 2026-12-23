@@ -98,6 +98,11 @@ class User extends Authenticatable
         return $this->role && $this->role->nama_role === $role;
     }
 
+    public function isStaff(): bool
+    {
+        return $this->hasRole('admin') || $this->hasRole('hr');
+    }
+
     public function approvedLeaves()
     {
         return $this->hasMany(Leave::class, 'approved_by');

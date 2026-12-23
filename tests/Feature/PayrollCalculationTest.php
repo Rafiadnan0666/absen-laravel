@@ -62,7 +62,8 @@ class PayrollCalculationTest extends TestCase
 
     public function test_payroll_requires_gaji_pokok(): void
     {
-        $user = User::factory()->create();
+        $role = Role::factory()->create(['nama_role' => 'admin']);
+        $user = User::factory()->create(['role_id' => $role->id]);
 
         $response = $this->actingAs($user)->postJson('/api/attendances', [
             'user_id' => $user->id,

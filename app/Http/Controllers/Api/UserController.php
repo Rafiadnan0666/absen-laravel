@@ -14,6 +14,8 @@ class UserController extends Controller
 {
     public function index(Request $request)
     {
+        abort_unless(auth()->user()->isStaff(), 403);
+
         $query = User::with(['department', 'jobTitle', 'role']);
 
         if ($request->filled('search')) {
@@ -39,11 +41,15 @@ class UserController extends Controller
 
     public function show(User $user)
     {
+        abort_unless(auth()->user()->isStaff() || $user->id === auth()->id(), 403);
+
         return response()->json($user->load(['department', 'jobTitle', 'role', 'shifts']));
     }
 
     public function store(Request $request)
     {
+        abort_unless(auth()->user()->hasRole('admin'), 403);
+
         $validated = $request->validate([
             'nama_lengkap' => 'required|string|max:255',
             'email' => 'required|email|unique:users,email',
@@ -64,6 +70,8 @@ class UserController extends Controller
 
     public function update(Request $request, User $user)
     {
+        abort_unless(auth()->user()->hasRole('admin'), 403);
+
         $validated = $request->validate([
             'nama_lengkap' => 'sometimes|string|max:255',
             'email' => 'sometimes|email|unique:users,email,' . $user->id,
@@ -80,6 +88,8 @@ class UserController extends Controller
 
     public function destroy(User $user)
     {
+        abort_unless(auth()->user()->hasRole('admin'), 403);
+
         $user->delete();
 
         return response()->json(['message' => 'User deleted']);

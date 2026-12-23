@@ -45,42 +45,6 @@
             <x-input-error :messages="$errors->get('job_title_id')" class="mt-1 text-xs text-red-500" />
         </div>
 
-        <div class="grid grid-cols-2 gap-2 mb-2">
-            <div>
-                <label for="role_id" class="block text-xs font-bold text-black mb-1">Role</label>
-                <select id="role_id" name="role_id" required class="input-field text-xs">
-                    <option value="">Role</option>
-                    @foreach($roles as $role)
-                        <option value="{{ $role->id }}" {{ old('role_id') == $role->id ? 'selected' : '' }}>{{ $role->nama_role }}</option>
-                    @endforeach
-                </select>
-                <x-input-error :messages="$errors->get('role_id')" class="mt-1 text-xs text-red-500" />
-            </div>
-            <div>
-                <label for="tanggal_masuk" class="block text-xs font-bold text-black mb-1">Join Date</label>
-                <input id="tanggal_masuk" type="date" name="tanggal_masuk" :value="old('tanggal_masuk', date('Y-m-d'))" required class="input-field text-xs">
-                <x-input-error :messages="$errors->get('tanggal_masuk')" class="mt-1 text-xs text-red-500" />
-            </div>
-        </div>
-
-        <div class="grid grid-cols-2 gap-2 mb-2">
-            <div>
-                <label for="tipe_gaji" class="block text-xs font-bold text-black mb-1">Salary Type</label>
-                <select id="tipe_gaji" name="tipe_gaji" required class="input-field text-xs">
-                    <option value="">Type</option>
-                    <option value="hourly" {{ old('tipe_gaji') == 'hourly' ? 'selected' : '' }}>Hourly</option>
-                    <option value="daily" {{ old('tipe_gaji') == 'daily' ? 'selected' : '' }}>Daily</option>
-                    <option value="monthly" {{ old('tipe_gaji') == 'monthly' ? 'selected' : '' }}>Monthly</option>
-                </select>
-                <x-input-error :messages="$errors->get('tipe_gaji')" class="mt-1 text-xs text-red-500" />
-            </div>
-            <div>
-                <label for="jumlah_gaji" class="block text-xs font-bold text-black mb-1">Salary</label>
-                <input id="jumlah_gaji" type="number" step="0.01" name="jumlah_gaji" :value="old('jumlah_gaji')" required class="input-field text-xs" placeholder="0.00">
-                <x-input-error :messages="$errors->get('jumlah_gaji')" class="mt-1 text-xs text-red-500" />
-            </div>
-        </div>
-
         <div class="mb-2">
             <label for="no_hp" class="block text-xs font-bold text-black mb-1">Phone (Optional)</label>
             <input id="no_hp" type="text" name="no_hp" :value="old('no_hp')" class="input-field" placeholder="Phone">

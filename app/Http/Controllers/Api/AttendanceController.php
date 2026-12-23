@@ -12,6 +12,10 @@ class AttendanceController extends Controller
     {
         $query = Attendance::with('user:id,nama_lengkap,email', 'location');
 
+        if (!$request->user()->isStaff()) {
+            $query->where('user_id', $request->user()->id);
+        }
+
         if ($request->filled('user_id')) {
             $query->where('user_id', $request->user_id);
         }
@@ -35,6 +39,8 @@ class AttendanceController extends Controller
 
     public function store(Request $request)
     {
+        abort_unless(auth()->user()->isStaff(), 403);
+
         $validated = $request->validate([
             'user_id' => 'required|exists:users,id',
             'tanggal' => 'required|date',
@@ -51,11 +57,15 @@ class AttendanceController extends Controller
 
     public function show(Attendance $attendance)
     {
+        abort_unless(auth()->user()->isStaff() || $attendance->user_id === auth()->id(), 403);
+
         return response()->json($attendance->load('user', 'location'));
     }
 
     public function update(Request $request, Attendance $attendance)
     {
+        abort_unless(auth()->user()->isStaff(), 403);
+
         $validated = $request->validate([
             'check_in' => 'nullable|date_format:H:i',
             'check_out' => 'nullable|date_format:H:i',
@@ -70,6 +80,8 @@ class AttendanceController extends Controller
 
     public function destroy(Attendance $attendance)
     {
+        abort_unless(auth()->user()->isStaff(), 403);
+
         $attendance->delete();
 
         return response()->json(['message' => 'Attendance deleted']);

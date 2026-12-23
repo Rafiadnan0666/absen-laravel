@@ -47,6 +47,7 @@ class AuthController extends Controller
             'email' => $validated['email'],
             'password' => Hash::make($validated['password']),
             'status_akun' => 'active',
+            'role_id' => \App\Models\Role::employeeId(),
         ]);
 
         $token = $user->createToken('api-token')->plainTextToken;

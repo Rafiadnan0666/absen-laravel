@@ -12,6 +12,10 @@ class PayrollController extends Controller
     {
         $query = Payroll::with('user:id,nama_lengkap,email');
 
+        if (!$request->user()->isStaff()) {
+            $query->where('user_id', $request->user()->id);
+        }
+
         if ($request->filled('user_id')) {
             $query->where('user_id', $request->user_id);
         }
@@ -35,6 +39,8 @@ class PayrollController extends Controller
 
     public function show(Payroll $payroll)
     {
+        abort_unless(auth()->user()->isStaff() || $payroll->user_id === auth()->id(), 403);
+
         return response()->json($payroll->load('user', 'details'));
     }
 }

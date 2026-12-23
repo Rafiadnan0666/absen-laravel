@@ -9,6 +9,11 @@ use Illuminate\Database\Eloquent\Model;
 #[Fillable(['nama_role'])]
 class Role extends Model
 {
+    public static function employeeId(): int
+    {
+        return static::firstOrCreate(['nama_role' => 'employee'])->id;
+    }
+
     use HasFactory;
 
     public function users()

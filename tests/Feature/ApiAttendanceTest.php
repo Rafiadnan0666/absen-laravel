@@ -38,7 +38,7 @@ class ApiAttendanceTest extends TestCase
 
     public function test_can_create_attendance(): void
     {
-        $user = User::factory()->create();
+        $user = User::factory()->create(['role_id' => Role::factory()->create(['nama_role' => 'admin'])->id]);
 
         $response = $this->actingAs($user)->postJson('/api/attendances', [
             'user_id' => $user->id,
@@ -53,7 +53,7 @@ class ApiAttendanceTest extends TestCase
 
     public function test_cannot_create_attendance_with_invalid_data(): void
     {
-        $user = User::factory()->create();
+        $user = User::factory()->create(['role_id' => Role::factory()->create(['nama_role' => 'admin'])->id]);
 
         $response = $this->actingAs($user)->postJson('/api/attendances', [
             'user_id' => $user->id,
