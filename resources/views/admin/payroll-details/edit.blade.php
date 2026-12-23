@@ -40,6 +40,7 @@
           <option value="overtime" {{ old('tipe', $payrollDetail->tipe) == 'overtime' ? 'selected' : '' }}>OVERTIME</option>
           <option value="penalty" {{ old('tipe', $payrollDetail->tipe) == 'penalty' ? 'selected' : '' }}>PENALTY</option>
           <option value="bonus" {{ old('tipe', $payrollDetail->tipe) == 'bonus' ? 'selected' : '' }}>BONUS</option>
+          <option value="reimbursement" {{ old('tipe', $payrollDetail->tipe) == 'reimbursement' ? 'selected' : '' }}>REIMBURSEMENT</option>
         </select>
       </div>
 

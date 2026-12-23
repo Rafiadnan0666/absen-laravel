@@ -39,12 +39,38 @@
         @enderror
       </div>
       <div class="mb-4">
-        <label for="penalti_tidak_hadir" class="neo-label">Absent Penalty</label>
+        <label for="penalti_tidak_hadir" class="neo-label">Absent Penalty per Day</label>
         <input type="number" step="0.01" id="penalti_tidak_hadir" name="penalti_tidak_hadir" value="{{ old('penalti_tidak_hadir') }}"
-          class="neo-input" placeholder="Enter absent penalty" required>
+          class="neo-input" placeholder="Enter absent penalty per day" required>
         @error('penalti_tidak_hadir')
           <p class="text-neo-red text-sm mt-1 font-bold">{{ $message }}</p>
         @enderror
+      </div>
+      <div class="mb-4">
+        <label for="penalti_pulang_cepat_per_menit" class="neo-label">Early Leave Penalty per Minute</label>
+        <input type="number" step="0.01" id="penalti_pulang_cepat_per_menit" name="penalti_pulang_cepat_per_menit" value="{{ old('penalti_pulang_cepat_per_menit', 0) }}"
+          class="neo-input" placeholder="Enter early leave penalty per minute">
+        @error('penalti_pulang_cepat_per_menit')
+          <p class="text-neo-red text-sm mt-1 font-bold">{{ $message }}</p>
+        @enderror
+      </div>
+      <div class="grid grid-cols-2 gap-4 mb-4">
+        <div>
+          <label for="gaji_per_hari" class="neo-label">Daily Rate (daily pay type)</label>
+          <input type="number" step="0.01" id="gaji_per_hari" name="gaji_per_hari" value="{{ old('gaji_per_hari') }}"
+            class="neo-input" placeholder="Optional">
+          @error('gaji_per_hari')
+            <p class="text-neo-red text-sm mt-1 font-bold">{{ $message }}</p>
+          @enderror
+        </div>
+        <div>
+          <label for="gaji_per_jam" class="neo-label">Hourly Rate (hourly pay type)</label>
+          <input type="number" step="0.01" id="gaji_per_jam" name="gaji_per_jam" value="{{ old('gaji_per_jam') }}"
+            class="neo-input" placeholder="Optional">
+          @error('gaji_per_jam')
+            <p class="text-neo-red text-sm mt-1 font-bold">{{ $message }}</p>
+          @enderror
+        </div>
       </div>
       <div class="flex gap-4">
         <button type="submit" class="neo-btn-primary">

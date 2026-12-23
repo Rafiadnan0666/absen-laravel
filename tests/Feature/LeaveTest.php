@@ -35,7 +35,7 @@ class LeaveTest extends TestCase
         $user = $this->createEmployee();
 
         $response = $this->actingAs($user)->post(route('employee.leaves.store'), [
-            'jenis_cuti' => 'sakit',
+            'jenis_cuti' => 'sick',
             'tanggal_mulai' => now()->addDays(2)->toDateString(),
             'tanggal_akhir' => now()->addDays(4)->toDateString(),
             'alasan' => 'Sakit flu dan perlu istirahat',
@@ -44,7 +44,7 @@ class LeaveTest extends TestCase
         $response->assertRedirect();
         $this->assertDatabaseHas('leaves', [
             'user_id' => $user->id,
-            'jenis_cuti' => 'sakit',
+            'jenis_cuti' => 'sick',
             'status_pengajuan' => 'pending',
         ]);
     }
@@ -54,7 +54,7 @@ class LeaveTest extends TestCase
         $user = $this->createEmployee();
 
         $response = $this->actingAs($user)->post(route('employee.leaves.store'), [
-            'jenis_cuti' => 'sakit',
+            'jenis_cuti' => 'sick',
             'tanggal_mulai' => now()->subDay()->toDateString(),
             'tanggal_selesai' => now()->subDay()->toDateString(),
             'alasan' => 'Sakit',
@@ -231,5 +231,114 @@ class LeaveTest extends TestCase
         $response = $this->actingAs($employee)->get(route('admin.leaves.index'));
 
         $response->assertRedirect(route('dashboard'));
+    }
+
+    public function test_hr_cannot_approve_own_leave(): void
+    {
+        Mail::fake();
+
+        $hr = $this->createHR();
+        $leave = Leave::factory()->create([
+            'user_id' => $hr->id,
+            'jenis_cuti' => 'annual',
+            'status_pengajuan' => 'pending',
+        ]);
+
+        $response = $this->actingAs($hr)->post(route('hr.leaves.approve', $leave));
+
+        $response->assertRedirect();
+        $response->assertSessionHasErrors('approval');
+
+        $leave->refresh();
+        $this->assertSame('pending', $leave->status_pengajuan);
+        $this->assertNull($leave->approved_by);
+        $this->assertDatabaseMissing('audit_logs', [
+            'action' => 'leave.approved',
+            'auditable_id' => $leave->id,
+        ]);
+        Mail::assertNothingQueued();
+    }
+
+    public function test_admin_cannot_approve_own_leave_through_direct_update(): void
+    {
+        $admin = $this->createAdmin();
+        $leave = Leave::factory()->create([
+            'user_id' => $admin->id,
+            'jenis_cuti' => 'annual',
+            'status_pengajuan' => 'pending',
+        ]);
+
+        $response = $this->actingAs($admin)->put(route('admin.leaves.update', $leave), [
+            'user_id' => $admin->id,
+            'jenis_cuti' => 'annual',
+            'tanggal_mulai' => now()->addDays(2)->toDateString(),
+            'tanggal_selesai' => now()->addDays(3)->toDateString(),
+            'alasan' => 'Attempting to approve my own leave request',
+            'status_pengajuan' => 'approved',
+        ]);
+
+        $response->assertSessionHasErrors('status_pengajuan');
+        $this->assertSame(1, Leave::count());
+
+        $leave->refresh();
+        $this->assertSame('pending', $leave->status_pengajuan);
+        $this->assertNull($leave->approved_by);
+        $this->assertDatabaseMissing('audit_logs', [
+            'action' => 'leave.approved',
+            'auditable_id' => $leave->id,
+        ]);
+        $this->assertSame(1, Leave::count());
+    }
+
+    public function test_admin_can_approve_another_employees_leave_through_direct_update(): void
+    {
+        $admin = $this->createAdmin();
+        $employee = $this->createEmployee();
+        $leave = Leave::factory()->create([
+            'user_id' => $employee->id,
+            'jenis_cuti' => 'annual',
+            'status_pengajuan' => 'pending',
+        ]);
+
+        $response = $this->actingAs($admin)->put(route('admin.leaves.update', $leave), [
+            'user_id' => $employee->id,
+            'jenis_cuti' => 'annual',
+            'tanggal_mulai' => now()->addDays(2)->toDateString(),
+            'tanggal_selesai' => now()->addDays(3)->toDateString(),
+            'alasan' => 'Approved after checking team schedule',
+            'status_pengajuan' => 'approved',
+        ]);
+
+        $response->assertRedirect(route('admin.leaves.index'));
+
+        $leave->refresh();
+        $this->assertSame('approved', $leave->status_pengajuan);
+        $this->assertEquals($admin->id, $leave->approved_by);
+        $this->assertSame(1, Leave::count());
+    }
+
+    public function test_employee_can_update_own_pending_leave(): void
+    {
+        $employee = $this->createEmployee();
+        $leave = Leave::factory()->create([
+            'user_id' => $employee->id,
+            'jenis_cuti' => 'annual',
+            'status_pengajuan' => 'pending',
+        ]);
+
+        $response = $this->actingAs($employee)->put(route('employee.leaves.update', $leave), [
+            'jenis_cuti' => 'unpaid',
+            'tanggal_mulai' => now()->addDays(5)->toDateString(),
+            'tanggal_selesai' => now()->addDays(6)->toDateString(),
+            'alasan' => 'Updated reason for unpaid leave request',
+        ]);
+
+        $response->assertRedirect(route('employee.leaves.index'));
+
+        $leave->refresh();
+        $this->assertSame('unpaid', $leave->jenis_cuti);
+        $this->assertSame('Updated reason for unpaid leave request', $leave->alasan);
+        $this->assertSame('pending', $leave->status_pengajuan);
+        $this->assertSame(1, Leave::count());
     }
 }

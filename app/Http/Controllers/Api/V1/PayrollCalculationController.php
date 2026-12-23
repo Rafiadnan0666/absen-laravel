@@ -6,18 +6,22 @@ use App\Http\Controllers\Controller;
 use App\Models\Payroll;
 use App\Models\User;
 use App\Services\PayrollCalculationService;
-use Illuminate\Database\UniqueConstraintViolationException;
-use Illuminate\Http\Request;
+use App\Services\PayrollService;
 use Carbon\Carbon;
+use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 class PayrollCalculationController extends Controller
 {
     public function __construct(
-        private readonly PayrollCalculationService $calculationService
+        private readonly PayrollCalculationService $calculationService,
+        private readonly PayrollService $payrollService
     ) {}
 
     public function myPayrolls(Request $request)
     {
+        $this->ensurePermission($request, 'payrolls', 'view');
+
         $user = $request->user();
 
         $query = Payroll::where('user_id', $user->id);
@@ -39,6 +43,8 @@ class PayrollCalculationController extends Controller
 
     public function calculateMyPayroll(Request $request)
     {
+        $this->ensurePermission($request, 'payrolls', 'view');
+
         $request->validate([
             'periode_mulai' => 'required|date',
             'periode_selesai' => 'required|date|after_or_equal:periode_mulai',
@@ -63,6 +69,8 @@ class PayrollCalculationController extends Controller
 
     public function calculate(Request $request)
     {
+        $this->ensurePermission($request, 'payrolls', 'view');
+
         $request->validate([
             'user_id' => 'required|exists:users,id',
             'periode_mulai' => 'required|date',
@@ -88,6 +96,8 @@ class PayrollCalculationController extends Controller
 
     public function bulkCalculate(Request $request)
     {
+        $this->ensurePermission($request, 'payrolls', 'view');
+
         $request->validate([
             'user_ids' => 'required|array',
             'user_ids.*' => 'exists:users,id',
@@ -120,20 +130,20 @@ class PayrollCalculationController extends Controller
 
     public function generateFromCalculation(Request $request)
     {
-        $request->validate([
+        $this->ensurePermission($request, 'payrolls', 'create');
+
+        $validated = $request->validate([
             'user_id' => 'required|exists:users,id',
             'periode_mulai' => 'required|date',
             'periode_selesai' => 'required|date|after_or_equal:periode_mulai',
-            'gaji_pokok' => 'required|numeric|min:0',
-            'total_lembur' => 'required|numeric|min:0',
-            'total_potongan' => 'required|numeric|min:0',
-            'bonus' => 'required|numeric|min:0',
-            'total_gaji' => 'required|numeric|min:0',
         ]);
 
-        $existingPayroll = Payroll::where('user_id', $request->user_id)
-            ->where('periode_mulai', $request->periode_mulai)
-            ->where('periode_selesai', $request->periode_selesai)
+        $periodeMulai = Carbon::parse($validated['periode_mulai'])->toDateString();
+        $periodeSelesai = Carbon::parse($validated['periode_selesai'])->toDateString();
+
+        $existingPayroll = Payroll::where('user_id', $validated['user_id'])
+            ->whereDate('periode_mulai', $periodeMulai)
+            ->whereDate('periode_selesai', $periodeSelesai)
             ->first();
 
         if ($existingPayroll) {
@@ -143,27 +153,28 @@ class PayrollCalculationController extends Controller
             ], 409);
         }
 
+        $user = User::findOrFail($validated['user_id']);
+
         try {
-            $payroll = Payroll::create([
-                'user_id' => $request->user_id,
-                'periode_mulai' => $request->periode_mulai,
-                'periode_selesai' => $request->periode_selesai,
-                'gaji_pokok' => $request->gaji_pokok,
-                'total_lembur' => $request->total_lembur,
-                'total_potongan' => $request->total_potongan,
-                'bonus' => $request->bonus,
-                'total_gaji' => $request->total_gaji,
-                'status_pembayaran' => 'pending',
-            ]);
-        } catch (UniqueConstraintViolationException $e) {
+            // Always calculate server-side; client-supplied amounts are ignored.
+            $payroll = $this->payrollService->createFromCalculation($user, $periodeMulai, $periodeSelesai);
+        } catch (ValidationException $e) {
             return response()->json([
-                'message' => 'Payroll already exists for this period and user',
+                'message' => $e->getMessage(),
+                'errors' => $e->errors(),
             ], 409);
         }
 
         return response()->json([
             'message' => 'Payroll created from calculation',
-            'payroll' => $payroll->load('user'),
+            'payroll' => $payroll->load('user', 'details'),
         ], 201);
+    }
+
+    private function ensurePermission(Request $request, string $permission, string $action): void
+    {
+        if (! $request->user()->role?->hasPermission($permission, $action)) {
+            abort(403);
+        }
     }
 }

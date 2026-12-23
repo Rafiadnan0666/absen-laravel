@@ -134,8 +134,6 @@
                                 <span class="neo-badge neo-badge-green status-pulse">PRESENT</span>
                             @elseif($attendance->status_hadir == 'late')
                                 <span class="neo-badge neo-badge-yellow">LATE</span>
-                            @elseif($attendance->status_hadir == 'holiday')
-                                <span class="neo-badge neo-badge-cyan">HOLIDAY</span>
                             @else
                                 <span class="neo-badge neo-badge-red">ABSENT</span>
                             @endif
@@ -166,7 +164,7 @@
                     @forelse($recentLeaves as $leave)
                     <tr>
                         <td class="font-bold">{{ $leave->user->nama_lengkap ?? 'N/A' }}</td>
-                        <td><span class="neo-badge neo-badge-cyan">{{ ucfirst($leave->tipe_cuti) }}</span></td>
+                        <td><span class="neo-badge neo-badge-cyan">{{ ucfirst($leave->jenis_cuti) }}</span></td>
                         <td>
                             @if($leave->status_pengajuan == 'approved')
                                 <span class="neo-badge neo-badge-green">{{ strtoupper($leave->status_pengajuan) }}</span>

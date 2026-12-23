@@ -23,7 +23,7 @@
       'approved' => 'Approved',
       'rejected' => 'Rejected',
     ]],
-    'tipe_cuti' => ['type' => 'select', 'label' => 'Type', 'options' => [
+    'jenis_cuti' => ['type' => 'select', 'label' => 'Type', 'options' => [
       'sick' => 'Sick',
       'annual' => 'Annual',
       'unpaid' => 'Unpaid',
@@ -48,7 +48,7 @@
           @forelse($leaves as $leave)
           <tr class="hover-lift" style="transition: transform 0.2s, box-shadow 0.2s;">
             <td class="font-bold">{{ $leave->user->nama_lengkap ?? 'N/A' }}</td>
-            <td><span class="neo-badge neo-badge-cyan">{{ ucfirst($leave->tipe_cuti) }}</span></td>
+            <td><span class="neo-badge neo-badge-cyan">{{ ucfirst($leave->jenis_cuti) }}</span></td>
             <td>{{ \Carbon\Carbon::parse($leave->tanggal_mulai)->format('d M Y') }}</td>
             <td>{{ \Carbon\Carbon::parse($leave->tanggal_selesai)->format('d M Y') }}</td>
             <td>

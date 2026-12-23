@@ -40,6 +40,7 @@
           <option value="overtime" {{ old('tipe') == 'overtime' ? 'selected' : '' }}>OVERTIME</option>
           <option value="penalty" {{ old('tipe') == 'penalty' ? 'selected' : '' }}>PENALTY</option>
           <option value="bonus" {{ old('tipe') == 'bonus' ? 'selected' : '' }}>BONUS</option>
+          <option value="reimbursement" {{ old('tipe') == 'reimbursement' ? 'selected' : '' }}>REIMBURSEMENT</option>
         </select>
       </div>
 

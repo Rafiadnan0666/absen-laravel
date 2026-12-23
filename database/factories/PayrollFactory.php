@@ -23,6 +23,7 @@ class PayrollFactory extends Factory
             'total_lembur' => 0,
             'total_potongan' => 0,
             'bonus' => 0,
+            'reimbursements' => 0,
             'total_gaji' => 5000000,
             'status_pembayaran' => 'pending',
         ];

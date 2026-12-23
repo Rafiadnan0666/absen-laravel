@@ -25,7 +25,7 @@ class PayrollDetailController extends Controller
     {
         $validated = $request->validate([
             'payroll_id' => 'required|exists:payrolls,id',
-            'tipe' => 'required|in:base,overtime,penalty,bonus',
+            'tipe' => 'required|in:base,overtime,penalty,bonus,reimbursement',
             'jumlah' => 'required|numeric|min:0',
             'deskripsi' => 'nullable|string',
         ]);
@@ -49,7 +49,7 @@ class PayrollDetailController extends Controller
     {
         $validated = $request->validate([
             'payroll_id' => 'required|exists:payrolls,id',
-            'tipe' => 'required|in:base,overtime,penalty,bonus',
+            'tipe' => 'required|in:base,overtime,penalty,bonus,reimbursement',
             'jumlah' => 'required|numeric|min:0',
             'deskripsi' => 'nullable|string',
         ]);

@@ -14,8 +14,8 @@ Route::post('/login', [AuthController::class, 'login'])
 Route::middleware('auth:sanctum')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout'])->name('api.logout');
 
-    // Employee endpoints - only own data
-    Route::prefix('employee')->name('api.employee.')->group(function () {
+    // Employee endpoints - employees only, own data only
+    Route::middleware('role:employee')->prefix('employee')->name('api.employee.')->group(function () {
         Route::get('/attendances', [AttendanceController::class, 'index'])->name('attendances.index');
         Route::post('/attendances/check-in', [AttendanceController::class, 'checkIn'])->name('attendances.checkIn');
         Route::post('/attendances/check-out', [AttendanceController::class, 'checkOut'])->name('attendances.checkOut');
@@ -25,10 +25,10 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/payrolls/calculate', [PayrollCalculationController::class, 'calculateMyPayroll'])->name('payrolls.calculate');
     });
 
-    // Admin/HR endpoints - full access
+    // Admin/HR endpoints - guarded by role middleware plus per-action permission checks
     Route::middleware('role:admin,hr')->prefix('admin')->name('api.admin.')->group(function () {
-        Route::apiResource('attendances', AttendanceController::class)->except(['create', 'edit']);
         Route::get('attendances/export', [AttendanceController::class, 'export'])->name('attendances.export');
+        Route::apiResource('attendances', AttendanceController::class)->except(['create', 'edit']);
 
         Route::post('/payrolls/calculate', [PayrollCalculationController::class, 'calculate'])->name('payrolls.calculate');
         Route::post('/payrolls/bulk-calculate', [PayrollCalculationController::class, 'bulkCalculate'])->name('payrolls.bulkCalculate');

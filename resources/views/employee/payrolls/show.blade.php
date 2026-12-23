@@ -55,6 +55,10 @@
                     <span class="font-bold">Bonus</span>
                     <span class="font-bold">Rp {{ number_format($payroll->bonus, 0, ',', '.') }}</span>
                 </div>
+                <div class="flex justify-between">
+                    <span class="font-bold">Reimbursements</span>
+                    <span class="font-bold">Rp {{ number_format($payroll->reimbursements ?? 0, 0, ',', '.') }}</span>
+                </div>
             </div>
         </div>
 

@@ -139,7 +139,7 @@
                 @forelse($user->leaves as $leave)
                 <tr>
                   <td>
-                    <span class="neo-badge neo-badge-cyan">{{ ucfirst($leave->tipe_cuti) }}</span>
+                    <span class="neo-badge neo-badge-cyan">{{ ucfirst($leave->jenis_cuti) }}</span>
                   </td>
                   <td class="text-sm">
                     <p class="mb-0">{{ \Carbon\Carbon::parse($leave->tanggal_mulai)->format('d M') }} - {{ \Carbon\Carbon::parse($leave->tanggal_selesai)->format('d M Y') }}</p>

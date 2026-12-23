@@ -113,8 +113,6 @@
                                 <span class="neo-badge neo-badge-green status-pulse">PRESENT</span>
                             @elseif($attendance->status_hadir == 'late')
                                 <span class="neo-badge neo-badge-yellow">LATE</span>
-                            @elseif($attendance->status_hadir == 'holiday')
-                                <span class="neo-badge neo-badge-cyan">HOLIDAY</span>
                             @else
                                 <span class="neo-badge neo-badge-red">ABSENT</span>
                             @endif
@@ -148,7 +146,7 @@
                         @forelse($pendingLeaves as $leave)
                         <tr>
                             <td class="font-bold">{{ $leave->user->nama_lengkap ?? 'N/A' }}</td>
-                            <td><span class="neo-badge neo-badge-cyan">{{ strtoupper($leave->tipe_cuti) }}</span></td>
+                            <td><span class="neo-badge neo-badge-cyan">{{ strtoupper($leave->jenis_cuti) }}</span></td>
                             <td>{{ \Carbon\Carbon::parse($leave->tanggal_mulai)->format('d M') }} - {{ \Carbon\Carbon::parse($leave->tanggal_selesai)->format('d M Y') }}</td>
                             <td>
                                 <form action="{{ route('hr.leaves.approve', $leave) }}" method="POST" class="inline">

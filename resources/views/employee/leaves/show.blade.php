@@ -12,7 +12,7 @@
         <div class="grid grid-cols-2 gap-6 mb-6">
             <div>
                 <p class="neo-label">Type</p>
-                <p class="font-black text-lg">{{ strtoupper($leave->tipe_cuti) }}</p>
+                <p class="font-black text-lg">{{ strtoupper($leave->jenis_cuti) }}</p>
             </div>
             <div>
                 <p class="neo-label">Status</p>

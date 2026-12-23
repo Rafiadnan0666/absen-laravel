@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Leave;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 class LeaveController extends Controller
 {
@@ -25,8 +26,8 @@ class LeaveController extends Controller
         if ($request->filled('status')) {
             $query->where('status_pengajuan', $request->status);
         }
-        if ($request->filled('tipe_cuti')) {
-            $query->where('tipe_cuti', $request->tipe_cuti);
+        if ($request->filled('jenis_cuti')) {
+            $query->where('jenis_cuti', $request->jenis_cuti);
         }
         if ($request->filled('user_id')) {
             $query->where('user_id', $request->user_id);
@@ -48,7 +49,7 @@ class LeaveController extends Controller
     {
         $validated = $request->validate([
             'user_id' => 'required|exists:users,id',
-            'tipe_cuti' => 'required|in:sick,annual,unpaid',
+            'jenis_cuti' => 'required|in:sick,annual,unpaid',
             'tanggal_mulai' => 'required|date',
             'tanggal_selesai' => 'required|date|after_or_equal:tanggal_mulai',
             'alasan' => 'required|string',
@@ -74,15 +75,26 @@ class LeaveController extends Controller
     {
         $validated = $request->validate([
             'user_id' => 'required|exists:users,id',
-            'tipe_cuti' => 'required|in:sick,annual,unpaid',
+            'jenis_cuti' => 'required|in:sick,annual,unpaid',
             'tanggal_mulai' => 'required|date',
             'tanggal_selesai' => 'required|date|after_or_equal:tanggal_mulai',
             'alasan' => 'required|string',
             'status_pengajuan' => 'required|in:pending,approved,rejected',
         ]);
 
-        if ($validated['status_pengajuan'] !== $leave->status_pengajuan && $validated['status_pengajuan'] !== 'pending') {
+        $newStatus = $validated['status_pengajuan'];
+        $statusChanged = $newStatus !== $leave->status_pengajuan;
+
+        if ($statusChanged && in_array($newStatus, ['approved', 'rejected'], true)) {
+            if ($leave->user_id === auth()->id()) {
+                throw ValidationException::withMessages([
+                    'status_pengajuan' => 'You cannot approve or reject your own leave request.',
+                ]);
+            }
+
             $validated['approved_by'] = auth()->id();
+        } elseif ($newStatus === 'pending') {
+            $validated['approved_by'] = null;
         }
 
         $leave->update($validated);

@@ -215,4 +215,72 @@ class ReimbursementTest extends TestCase
 
         $response->assertRedirect(route('dashboard'));
     }
+
+    public function test_hr_cannot_approve_own_reimbursement(): void
+    {
+        Mail::fake();
+
+        $hr = $this->createHR();
+        $reimbursement = Reimbursement::factory()->create([
+            'user_id' => $hr->id,
+            'status' => 'pending',
+        ]);
+
+        $response = $this->actingAs($hr)
+            ->post(route('hr.reimbursements.approve', $reimbursement));
+
+        $response->assertRedirect();
+        $response->assertSessionHasErrors('approval');
+
+        $reimbursement->refresh();
+        $this->assertSame('pending', $reimbursement->status);
+        $this->assertNull($reimbursement->approved_by);
+        $this->assertDatabaseMissing('audit_logs', [
+            'action' => 'reimbursement.approved',
+            'auditable_id' => $reimbursement->id,
+        ]);
+        Mail::assertNothingQueued();
+    }
+
+    public function test_admin_cannot_approve_own_reimbursement_through_direct_update(): void
+    {
+        $admin = $this->createAdmin();
+        $reimbursement = Reimbursement::factory()->create([
+            'user_id' => $admin->id,
+            'status' => 'pending',
+        ]);
+
+        $response = $this->actingAs($admin)->put(route('admin.reimbursements.update', $reimbursement), [
+            'user_id' => $admin->id,
+            'kategori' => $reimbursement->kategori,
+            'jumlah' => $reimbursement->jumlah,
+            'deskripsi' => $reimbursement->deskripsi,
+            'status' => 'approved',
+        ]);
+
+        $response->assertSessionHasErrors('status');
+
+        $reimbursement->refresh();
+        $this->assertSame('pending', $reimbursement->status);
+        $this->assertNull($reimbursement->approved_by);
+    }
+
+    public function test_admin_cannot_create_already_approved_reimbursement_for_themselves(): void
+    {
+        $admin = $this->createAdmin();
+
+        $response = $this->actingAs($admin)->post(route('admin.reimbursements.store'), [
+            'user_id' => $admin->id,
+            'kategori' => 'medical',
+            'jumlah' => 250000,
+            'deskripsi' => 'Self approved attempt',
+            'status' => 'approved',
+        ]);
+
+        $response->assertSessionHasErrors('status');
+        $this->assertDatabaseMissing('reimbursements', [
+            'user_id' => $admin->id,
+            'deskripsi' => 'Self approved attempt',
+        ]);
+    }
 }

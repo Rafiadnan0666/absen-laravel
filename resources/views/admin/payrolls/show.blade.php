@@ -42,6 +42,10 @@
         <p>Rp {{ number_format($payroll->bonus ?? 0, 0, ',', '.') }}</p>
       </div>
       <div class="mb-4">
+        <label class="neo-label">Reimbursements</label>
+        <p class="text-neo-green">+ Rp {{ number_format($payroll->reimbursements ?? 0, 0, ',', '.') }}</p>
+      </div>
+      <div class="mb-4">
         <label class="neo-label">Total Salary</label>
         <p class="font-bold text-lg">Rp {{ number_format($payroll->total_gaji, 0, ',', '.') }}</p>
       </div>
@@ -92,7 +96,7 @@
             <td>{{ $detail->deskripsi }}</td>
             <td>Rp {{ number_format($detail->jumlah, 0, ',', '.') }}</td>
             <td>
-              <span class="neo-badge {{ $detail->tipe == 'allowance' ? 'neo-badge-green' : 'neo-badge-red' }}">
+              <span class="neo-badge {{ in_array($detail->tipe, ['penalty'], true) ? 'neo-badge-red' : 'neo-badge-green' }}">
                 {{ ucfirst($detail->tipe) }}
               </span>
             </td>

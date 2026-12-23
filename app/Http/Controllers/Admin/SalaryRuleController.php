@@ -21,14 +21,8 @@ class SalaryRuleController extends Controller
 
     public function store(Request $request)
     {
-        $validated = $request->validate([
-            'tipe_gaji' => 'required|in:hourly,daily,monthly',
-            'rate_lembur' => 'required|numeric|min:0',
-            'penalti_telat_per_menit' => 'required|numeric|min:0',
-            'penalti_tidak_hadir' => 'required|numeric|min:0',
-        ]);
-
-        SalaryRule::create($validated);
+        $validated = $this->validateRule($request);
+        SalaryRule::create($this->normalizeRule($validated));
         return redirect()->route('admin.salary-rules.index')->with('success', 'Salary Rule created');
     }
 
@@ -44,14 +38,8 @@ class SalaryRuleController extends Controller
 
     public function update(Request $request, SalaryRule $salaryRule)
     {
-        $validated = $request->validate([
-            'tipe_gaji' => 'required|in:hourly,daily,monthly',
-            'rate_lembur' => 'required|numeric|min:0',
-            'penalti_telat_per_menit' => 'required|numeric|min:0',
-            'penalti_tidak_hadir' => 'required|numeric|min:0',
-        ]);
-
-        $salaryRule->update($validated);
+        $validated = $this->validateRule($request);
+        $salaryRule->update($this->normalizeRule($validated));
         return redirect()->route('admin.salary-rules.index')->with('success', 'Salary Rule updated');
     }
 
@@ -59,5 +47,34 @@ class SalaryRuleController extends Controller
     {
         $salaryRule->delete();
         return redirect()->route('admin.salary-rules.index')->with('success', 'Salary Rule deleted');
+    }
+
+    private function validateRule(Request $request): array
+    {
+        return $request->validate([
+            'tipe_gaji' => 'required|in:hourly,daily,monthly',
+            'rate_lembur' => 'required|numeric|min:0',
+            'gaji_per_hari' => 'nullable|numeric|min:0',
+            'gaji_per_jam' => 'nullable|numeric|min:0',
+            'penalti_telat_per_menit' => 'required|numeric|min:0',
+            'penalti_tidak_hadir' => 'required|numeric|min:0',
+            'penalti_pulang_cepat_per_menit' => 'nullable|numeric|min:0',
+        ]);
+    }
+
+    private function normalizeRule(array $validated): array
+    {
+        // `penalti_tidak_hadir` is the canonical field used by payroll
+        // calculations; keep the legacy `penalti_alfa_per_hari` column in sync.
+        return [
+            'tipe_gaji' => $validated['tipe_gaji'],
+            'rate_lembur' => $validated['rate_lembur'],
+            'gaji_per_hari' => $validated['gaji_per_hari'] ?? null,
+            'gaji_per_jam' => $validated['gaji_per_jam'] ?? null,
+            'penalti_telat_per_menit' => $validated['penalti_telat_per_menit'],
+            'penalti_tidak_hadir' => $validated['penalti_tidak_hadir'],
+            'penalti_alfa_per_hari' => $validated['penalti_tidak_hadir'],
+            'penalti_pulang_cepat_per_menit' => $validated['penalti_pulang_cepat_per_menit'] ?? 0,
+        ];
     }
 }

@@ -20,7 +20,7 @@
     @endif
 
     <form action="{{ route('admin.payrolls.store') }}" method="POST"
-        x-data="{ gaji: 0, lembur: 0, potongan: 0, bonusVal: 0 }">
+        x-data="{ gaji: 0, lembur: 0, potongan: 0, bonusVal: 0, reimb: 0 }">
       @csrf
 
       <div class="mb-4">
@@ -65,6 +65,11 @@
         <input type="number" step="0.01" id="bonus" name="bonus" value="{{ old('bonus') }}" placeholder="0" class="neo-input" x-model.number="bonusVal">
       </div>
 
+      <div class="mb-4">
+        <label class="neo-label" for="reimbursements">REIMBURSEMENTS</label>
+        <input type="number" step="0.01" id="reimbursements" name="reimbursements" value="{{ old('reimbursements', 0) }}" placeholder="0" class="neo-input" x-model.number="reimb">
+      </div>
+
       <div class="neo-card-yellow p-4 mb-4">
         <p class="font-bold text-sm">Payment status is controlled by the confirmation workflow after the payroll is created.</p>
       </div>
@@ -72,7 +77,7 @@
       <div class="neo-card-yellow p-4 mb-4">
         <div class="flex justify-between items-center">
           <span class="font-black text-sm">TOTAL CALCULATION:</span>
-          <span class="text-2xl font-black" x-text="'Rp ' + Math.max(0, (+gaji || 0) + (+lembur || 0) + (+bonusVal || 0) - (+potongan || 0)).toLocaleString('id-ID')">Rp 0</span>
+          <span class="text-2xl font-black" x-text="'Rp ' + Math.max(0, (+gaji || 0) + (+lembur || 0) + (+bonusVal || 0) + (+reimb || 0) - (+potongan || 0)).toLocaleString('id-ID')">Rp 0</span>
         </div>
       </div>
 

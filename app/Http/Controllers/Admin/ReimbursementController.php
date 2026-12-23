@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Reimbursement;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 class ReimbursementController extends Controller
 {
@@ -35,7 +36,14 @@ class ReimbursementController extends Controller
         ]);
 
         if ($validated['status'] !== 'pending') {
+            if ((int) $validated['user_id'] === (int) auth()->id()) {
+                throw ValidationException::withMessages([
+                    'status' => 'You cannot approve or reject your own reimbursement request.',
+                ]);
+            }
             $validated['approved_by'] = auth()->id();
+        } else {
+            $validated['approved_by'] = null;
         }
 
         Reimbursement::create($validated);
@@ -63,8 +71,18 @@ class ReimbursementController extends Controller
             'status' => 'required|in:pending,approved,rejected',
         ]);
 
-        if ($validated['status'] !== $reimbursement->status && $validated['status'] !== 'pending') {
+        $newStatus = $validated['status'];
+        $statusChanged = $newStatus !== $reimbursement->status;
+
+        if ($statusChanged && in_array($newStatus, ['approved', 'rejected'], true)) {
+            if ((int) $reimbursement->user_id === (int) auth()->id()) {
+                throw ValidationException::withMessages([
+                    'status' => 'You cannot approve or reject your own reimbursement request.',
+                ]);
+            }
             $validated['approved_by'] = auth()->id();
+        } elseif ($newStatus === 'pending') {
+            $validated['approved_by'] = null;
         }
 
         $reimbursement->update($validated);

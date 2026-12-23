@@ -15,7 +15,7 @@ class Payroll extends Model
     protected $fillable = [
         'user_id', 'periode_mulai', 'periode_selesai',
         'gaji_pokok', 'total_lembur', 'total_potongan',
-        'bonus', 'total_gaji', 'status_pembayaran',
+        'bonus', 'reimbursements', 'total_gaji', 'status_pembayaran',
         'confirmed_by', 'confirmed_at', 'paid_at', 'rejection_reason',
     ];
 
@@ -26,6 +26,7 @@ class Payroll extends Model
         'total_lembur' => 'decimal:2',
         'total_potongan' => 'decimal:2',
         'bonus' => 'decimal:2',
+        'reimbursements' => 'decimal:2',
         'total_gaji' => 'decimal:2',
         'confirmed_at' => 'datetime',
         'paid_at' => 'datetime',

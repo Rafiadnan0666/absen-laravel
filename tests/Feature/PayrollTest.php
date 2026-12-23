@@ -284,4 +284,96 @@ class PayrollTest extends TestCase
         $this->assertEquals(5000000, (float) $payroll->fresh()->gaji_pokok);
         $this->assertEquals('paid', $payroll->fresh()->status_pembayaran);
     }
+
+    public function test_payroll_includes_reimbursements_in_total_details_and_views(): void
+    {
+        $admin = $this->createAdmin();
+        $employee = $this->createEmployee();
+
+        $response = $this->actingAs($admin)->post(route('admin.payrolls.store'), [
+            'user_id' => $employee->id,
+            'periode_mulai' => now()->startOfMonth()->toDateString(),
+            'periode_selesai' => now()->endOfMonth()->toDateString(),
+            'gaji_pokok' => 5000000,
+            'total_lembur' => 250000,
+            'total_potongan' => 100000,
+            'bonus' => 500000,
+            'reimbursements' => 300000,
+        ]);
+
+        $response->assertRedirect(route('admin.payrolls.index'));
+
+        $payroll = Payroll::where('user_id', $employee->id)->firstOrFail();
+        $this->assertEquals(300000, (float) $payroll->reimbursements);
+        $this->assertEquals(5950000, (float) $payroll->total_gaji);
+        $this->assertDatabaseHas('payroll_details', [
+            'payroll_id' => $payroll->id,
+            'tipe' => 'reimbursement',
+            'jumlah' => 300000,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.payrolls.show', $payroll))
+            ->assertOk()
+            ->assertSee('Reimbursements')
+            ->assertSee('Rp 300.000');
+
+        $this->actingAs($employee)
+            ->get(route('employee.payrolls.show', $payroll))
+            ->assertOk()
+            ->assertSee('Reimbursements')
+            ->assertSee('Rp 300.000');
+    }
+
+    public function test_payroll_update_preserves_reimbursements_when_omitted(): void
+    {
+        $admin = $this->createAdmin();
+        $employee = $this->createEmployee();
+        $payroll = $this->createPayroll($employee, [
+            'reimbursements' => 200000,
+            'total_gaji' => 5200000,
+        ]);
+
+        $response = $this->actingAs($admin)->put(route('admin.payrolls.update', $payroll), [
+            'user_id' => $employee->id,
+            'periode_mulai' => now()->startOfMonth()->toDateString(),
+            'periode_selesai' => now()->endOfMonth()->toDateString(),
+            'gaji_pokok' => 5100000,
+            'total_lembur' => 0,
+            'total_potongan' => 0,
+            'bonus' => 0,
+        ]);
+
+        $response->assertRedirect(route('admin.payrolls.index'));
+
+        $payroll->refresh();
+        $this->assertEquals(200000, (float) $payroll->reimbursements);
+        $this->assertEquals(5300000, (float) $payroll->total_gaji);
+        $this->assertDatabaseHas('payroll_details', [
+            'payroll_id' => $payroll->id,
+            'tipe' => 'reimbursement',
+            'jumlah' => 200000,
+        ]);
+    }
+
+    public function test_admin_can_add_reimbursement_payroll_detail(): void
+    {
+        $admin = $this->createAdmin();
+        $employee = $this->createEmployee();
+        $payroll = $this->createPayroll($employee);
+
+        $response = $this->actingAs($admin)->post(route('admin.payroll-details.store'), [
+            'payroll_id' => $payroll->id,
+            'tipe' => 'reimbursement',
+            'jumlah' => 125000,
+            'deskripsi' => 'Approved medical claim',
+        ]);
+
+        $response->assertRedirect(route('admin.payroll-details.index'));
+        $this->assertDatabaseHas('payroll_details', [
+            'payroll_id' => $payroll->id,
+            'tipe' => 'reimbursement',
+            'jumlah' => 125000,
+        ]);
+    }
 }

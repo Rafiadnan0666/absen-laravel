@@ -13,8 +13,6 @@
                     <p class="text-2xl font-black text-neo-green animate-pulse">✅ PRESENT</p>
                 @elseif($todayAttendance->status_hadir == 'late')
                     <p class="text-2xl font-black text-neo-orange">⚠️ LATE</p>
-                @elseif($todayAttendance->status_hadir == 'holiday')
-                    <p class="text-2xl font-black text-neo-cyan">🎉 HOLIDAY</p>
                 @else
                     <p class="text-2xl font-black text-neo-red">❌ ABSENT</p>
                 @endif
@@ -62,8 +60,6 @@
                             <span class="neo-badge neo-badge-green status-pulse">PRESENT</span>
                         @elseif($todayAttendance->status_hadir == 'late')
                             <span class="neo-badge neo-badge-yellow">LATE</span>
-                        @elseif($todayAttendance->status_hadir == 'holiday')
-                            <span class="neo-badge neo-badge-cyan">HOLIDAY</span>
                         @else
                             <span class="neo-badge neo-badge-red">ABSENT</span>
                         @endif
@@ -216,8 +212,6 @@
                                     <span class="neo-badge neo-badge-green">PRESENT</span>
                                 @elseif($item->status_hadir == 'late')
                                     <span class="neo-badge neo-badge-yellow">LATE</span>
-                                @elseif($item->status_hadir == 'holiday')
-                                    <span class="neo-badge neo-badge-cyan">HOLIDAY</span>
                                 @else
                                     <span class="neo-badge neo-badge-red">ABSENT</span>
                                 @endif
@@ -244,7 +238,7 @@
                     <tbody>
                         @forelse($leaves as $item)
                         <tr>
-                            <td><span class="neo-badge neo-badge-cyan">{{ strtoupper($item->tipe_cuti) }}</span></td>
+                            <td><span class="neo-badge neo-badge-cyan">{{ strtoupper($item->jenis_cuti) }}</span></td>
                             <td>{{ \Carbon\Carbon::parse($item->tanggal_mulai)->format('d M') }} - {{ \Carbon\Carbon::parse($item->tanggal_selesai)->format('d M Y') }}</td>
                             <td>
                                 @if($item->status_pengajuan == 'approved')

@@ -10,6 +10,7 @@ use App\Models\Reimbursement;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class ApprovalService
 {
@@ -25,6 +26,12 @@ class ApprovalService
 
     private function transition(Model $record, string $status, string $statusColumn, ?string $approverColumn): void
     {
+        if ((int) $record->user_id === (int) auth()->id()) {
+            throw ValidationException::withMessages([
+                'approval' => 'You cannot approve or reject your own request.',
+            ]);
+        }
+
         $old = $this->snapshot($record, $statusColumn, $approverColumn);
 
         $attributes = [$statusColumn => $status];

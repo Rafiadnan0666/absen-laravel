@@ -17,7 +17,7 @@
 - [Features](#features)
 - [Screenshots](#screenshots)
 - [Quick Start](#quick-start)
-- [Setup Workflow](#setup-workflow)
+- [Setup Workflow](#setup-workflow-admin-configuration)
 - [Admin Panel Setup Guide](#admin-panel-setup-guide)
 - [Technology Stack](#technology-stack)
 - [Database Schema (ERD)](#database-schema-erd)
@@ -48,7 +48,7 @@
 - **Attendance Monitoring** - View all employee attendance records
 - **Leave Approval** - Approve or reject leave requests
 - **Reimbursement Approval** - Process employee expense claims
-- **Payroll Management** - View and manage payroll records
+- **Payroll Viewing** - View payroll records
 
 ### Admin Panel
 - **User Management** - Create, edit, and manage employee accounts
@@ -65,12 +65,12 @@
 - **Dashboard Analytics** - Key metrics and reports
 
 ### REST API (Sanctum Authentication)
-- **Attendance API** - Employee check-in/check-out with GPS validation, duplicate prevention, overnight shift support, ownership enforcement
-- **Payroll Calculation API** - Calculate payroll with attendance, overtime, reimbursements, late penalties; bulk calculate; generate payrolls from calculations
-- **Role-based Access** - `admin`, `hr`, `employee` middleware; employees only access their own records
+- **Attendance API** - Employee check-in/check-out with GPS validation, duplicate prevention, overnight shift support, positive late-minute tracking, overtime calculated at check-out, and ownership enforcement; admins/HR manage attendance records and export through `/api/admin/attendances`
+- **Payroll Calculation API** - Server-side calculation with attendance, overtime, approved reimbursements, and late/absent/early-leave penalties; bulk calculation; payroll generation from calculations (client-supplied amounts are ignored)
+- **Role-based Access** - `/api/employee/*` requires the `employee` role and only exposes the caller's own records; `/api/admin/*` requires `admin` or `hr` plus per-action permission checks (HR can view/create/update/export attendance and calculate payrolls, but cannot delete attendance or generate payrolls)
 - **Active Account Check** - Rejects inactive accounts on all API routes
 - **Payroll Lock** - Paid payrolls cannot be modified or deleted
-- **Token Login** - `POST /api/login` returns a Sanctum bearer token; `POST /api/logout` revokes it
+- **Token Login** - `POST /api/login` returns a Sanctum bearer token (rate limited to 5 attempts/minute); `POST /api/logout` revokes it
 
 ## Screenshots
 
@@ -233,22 +233,24 @@ Default departments, job titles, shifts, locations, salary rules, and overtime r
    - Check-in time and location are recorded
    - Duplicate check-ins for the same day are rejected
 
-2. **Check-out** (Employee Panel)
+2. **Check-out** (Employee Panel or API)
    - Same GPS verification as check-in
    - The system calculates:
      - Work hours (check-out time - check-in time)
-     - Lateness minutes (if after shift start + tolerance)
+     - Lateness minutes as a positive value when past shift start + tolerance
      - Early leave minutes (if before shift end)
-     - Overtime hours (if after shift end), including overnight shifts
+     - Overtime hours (if after shift end) — including overnight shifts (end time earlier than start time)
 
 #### Leave Request Workflow
 1. **Request Leave** (Employee → Leaves)
    - Fill the form: leave type, start date, end date, reason
+   - Leave type is stored in `jenis_cuti` as `sick`, `annual`, or `unpaid`
    - Status: Pending (awaits HR approval)
 
 2. **HR Approves/Rejects** (HR → Leaves)
    - Approve: the leave is counted in payroll calculations
    - Reject: the employee retains their quota
+   - HR/admin cannot approve or reject their own request; the approver is stored in `approved_by`
 
 #### Reimbursement Request Workflow
 1. **Submit Reimbursement** (Employee → Reimbursements)
@@ -257,6 +259,7 @@ Default departments, job titles, shifts, locations, salary rules, and overtime r
 
 2. **HR Approves/Rejects** (HR → Reimbursements)
    - Approved reimbursements are included in the next payroll calculation
+   - HR/admin cannot approve or reject their own request; the approver is stored in `approved_by`
 
 ### Payroll Processing
 
@@ -268,12 +271,15 @@ Default departments, job titles, shifts, locations, salary rules, and overtime r
 
 #### Payroll Calculation Steps
 1. **System Auto-Calculates:**
+   - **Absence records**: payroll calculation creates `absent` attendance records for elapsed working days with no attendance and no approved leave in the period. Weekends, holidays, future dates, and dates before the employee's join date are excluded. Re-running the calculation is idempotent.
    - **Gaji Pokok** (Base): fixed salary, or daily/hourly rate × attendance
    - **Total Lembur** (Overtime): overtime hours × overtime rate × applicable multiplier
-   - **Total Potongan** (Deductions): late minutes, absent days, and early-leave minutes
+   - **Total Potongan** (Deductions): late minutes, `absent` days × the salary rule's absent penalty (`penalti_tidak_hadir`, falling back to legacy `penalti_alfa_per_hari`), and early-leave minutes
    - **Bonus**: added manually by HR/Admin
-   - **Reimbursements**: approved claims in the period
+   - **Reimbursements**: approved claims in the period, stored on `payrolls.reimbursements` and added to `total_gaji`
    - **Total Gaji** (Net): Pokok + Lembur + Bonus + Reimbursements - Potongan
+   - **Breakdown**: stored in `payroll_details` as `base`, `overtime`, `bonus`, `reimbursement`, and negative `penalty` rows; admin and employee payslip views show the reimbursement line and detail table
+   - **API generation**: `POST /api/admin/payrolls/generate-from-calculation` always calculates server-side, ignores client-submitted amounts, includes approved reimbursements, and requires the `payrolls.create` permission
 
 2. **Create Payroll** (Admin → Payrolls)
    - Define the period (start date - end date)
@@ -323,6 +329,7 @@ Default departments, job titles, shifts, locations, salary rules, and overtime r
 - **Filter**: By date, department, status, employee
 - **Edit**: Correct attendance errors
 - **Export**: Download attendance report as CSV
+- **Absent records**: Created automatically during payroll calculation for missed working days; weekends, holidays, approved leave, future dates, and pre-join dates are excluded
 
 ### Leaves
 - **View**: All leave requests
@@ -331,14 +338,16 @@ Default departments, job titles, shifts, locations, salary rules, and overtime r
 
 ### Payrolls
 - **View**: All payroll periods
-- **Create**: New payroll period (start-end dates)
-- **Calculate**: System auto-calculates based on attendance, overtime, and reimbursements
+- **Create**: New payroll period (start-end dates), including the reimbursements amount; duplicate periods for the same employee are rejected
+- **Calculate**: System auto-calculates based on attendance, overtime, and approved reimbursements, creates missing `absent` records, and stores breakdown details
 - **Confirm / Reject / Mark Paid**: Explicit workflow with audit trail
-- **Details**: View payroll component breakdown
+- **Details**: Payroll details support `base`, `overtime`, `penalty`, `bonus`, and `reimbursement` types; updating a payroll preserves reimbursements when the field is omitted
+- **Payslip**: Admin and employee payroll views display reimbursements and the component breakdown
 
 ### Salary Rules
 - **Configure**: Pay types (hourly, daily, monthly)
 - **Set**: Overtime rate, late/absent/early-leave penalties
+- **Attendance penalty**: Saved to `penalti_tidak_hadir` and kept in sync with the legacy `penalti_alfa_per_hari` column; payroll calculation reads `penalti_tidak_hadir` first
 
 ### Overtime Rules
 - **Set**: Minimum hours for overtime eligibility
@@ -352,14 +361,14 @@ Default departments, job titles, shifts, locations, salary rules, and overtime r
 
 | Layer | Technology |
 |-------|-----------|
-| Backend | Laravel 12.x (PHP 8.2+) |
+| Backend | Laravel 12.x (PHP 8.3+) |
 | Frontend | Tailwind CSS 3.x, Alpine.js 3.x |
 | Design System | **Neuro-brutalism** (custom components in `resources/css/app.css`) |
 | Maps | Leaflet.js (OpenStreetMap) with Nominatim Geocoder |
 | Database | MySQL 8.0+ |
 | Authentication | Laravel Breeze + Sanctum (web session + API tokens) |
 | Icons | Font Awesome 7.0.1 |
-| Build | Vite 5.x |
+| Build | Vite 8.x (`laravel-vite-plugin` 3.x, Node.js 22+) |
 | Charts | Chart.js 4.x |
 
 ## Database Schema (ERD)
@@ -386,9 +395,9 @@ See [ERD.md](ERD.md) for the complete Entity Relationship Diagram with Mermaid v
 ## Installation
 
 ### Prerequisites
-- PHP 8.3+
+- PHP 8.3+ with `pdo_mysql`, `mbstring`, `zip`
 - Composer 2.x
-- Node.js 18+
+- Node.js 22+
 - MySQL 8.0+
 
 ### Steps
@@ -407,9 +416,13 @@ php artisan optimize
 
 | Role | Access Level | Can Do |
 |------|-------------|--------|
-| Admin | Full system access | Manage all config, users, attendance, payroll, reports |
-| HR | HR operations | Approve leaves, reimbursements, view payroll, manage attendance |
-| Employee | Standard user | Check-in/out, request leave, submit reimbursement, view payroll |
+| Admin | Full system access | Manage all config, users, attendance, leave/reimbursement records, payrolls (calculate, confirm, reject, mark paid), and reports |
+| HR | HR operations | Review attendance, approve/reject leave and reimbursement requests (not their own), view payrolls; via API can view/create/update/export attendance and calculate payrolls, but cannot delete attendance, generate payrolls, or manage payrolls |
+| Employee | Standard user | Check-in/out, request leave, submit reimbursement, view own payroll and payslips |
+
+### Self-Registration
+
+Public registration (`/register`) always creates an **Employee** account. The form collects name, email, optional phone, optional department and job title, and password. Any submitted `role_id`, `tipe_gaji`, `jumlah_gaji`, or `tanggal_masuk` is ignored; admins assign the role, salary type/amount, and join date.
 
 ## Default Accounts (local/development only)
 
@@ -430,7 +443,7 @@ php artisan optimize
 | Data | Defaults |
 |------|----------|
 | Roles | admin, hr, employee |
-| Permissions | 34 permissions mapped to each role |
+| Permissions | 34 permissions assigned to roles (admin: all; HR: leave/reimbursement/attendance/payroll-view subset; employee: view/create subset) |
 | Departments | Human Resources, Information Technology, Finance, Operations |
 | Job Titles | Software Engineer, HR Manager, Finance Analyst, Operations Staff, Admin |
 | Shifts | Regular (08:00-17:00, 15 min tolerance, default) |
@@ -469,10 +482,10 @@ abs/
 │   ├── api.php              # API routes (Sanctum)
 │   └── auth.php             # Authentication routes
 ├── database/
-│   ├── migrations/          # 39 migration files
+│   ├── migrations/          # 40 migration files
 │   └── seeders/             # 12 idempotent seeders
 ├── lang/                    # English and Indonesian translations
-├── tests/                   # PHPUnit tests (17 test files, 95 passing)
+├── tests/                   # PHPUnit tests (19 test files, 119 passing)
 └── public/
     └── build/               # Compiled assets (Vite)
 ```
@@ -490,9 +503,12 @@ abs/
 - Session-based web auth plus Sanctum API tokens
 - API login rate limiting (`throttle:5,1`)
 - Record-level ownership checks (employees can only access their own records)
+- Role-scoped API groups: `/api/employee/*` is employee-only; `/api/admin/*` is admin/HR with per-action permission checks
+- Self-registration is employee-only; role, salary, and join-date inputs are ignored
+- Self-approval is blocked for leave and reimbursement requests (including admin/HR direct updates), and `approved_by` records the approver
 - Location-based attendance verification
-- Duplicate check-in and duplicate payroll period prevention
-- Paid payroll locking
+- Duplicate check-in, duplicate attendance date, and duplicate payroll period prevention
+- Paid payroll locking and confirmation workflow
 - Audit logging for sensitive operations
 
 ### API Authentication
@@ -535,31 +551,46 @@ Run with coverage (requires Xdebug):
 php artisan test --coverage
 ```
 
-Current suite: **95 tests / 251 assertions**
+Dependency audits:
+
+```bash
+composer audit   # no security vulnerability advisories
+npm audit        # 0 vulnerabilities
+```
+
+Current suite: **119 tests / 414 assertions** across 19 test files
 
 | Test file | Scenarios |
 |-----------|-----------|
-| `LeaveTest` | 14 - leave request, validation, HR approval/rejection, employee/HR/admin access control, audit + queued email |
-| `ReimbursementTest` | 13 - submission, validation, HR approval/rejection, ownership and role access, audit + queued email |
-| `PayrollTest` | 13 - payroll creation, confirmation workflow, paid guard, rejection, audit trail, queued email, role access, paid payroll lock |
-| `AttendanceTest` | 10 - check-in, GPS geofence (inside/outside radius), validation, role access |
-| `ApiAuthorizationTest` | 14 - API auth, ownership, duplicate prevention, overnight shifts, payroll calculation, inactive users |
-| `Auth/*`, `ProfileTest` | 24 - login, registration, password reset/update, profile management |
-| `ShiftTest`, `UserDefaultShiftTest`, `PayrollBulkTest`, `ExampleTest` | 7 - shifts, bulk payroll, smoke tests |
+| `LeaveTest` | 18 - leave request, validation, HR approval/rejection, employee/HR/admin access control, self-approval guard, admin direct update, employee update, `approved_by`, audit + queued email |
+| `ReimbursementTest` | 16 - submission, validation, HR approval/rejection, ownership and role access, self-approval guard for HR/admin, `approved_by`, audit + queued email |
+| `PayrollTest` | 16 - payroll creation, confirmation workflow, paid guard, rejection, audit trail, queued email, role access, paid payroll lock, reimbursement totals/details on payslips, preserving reimbursements on update, reimbursement payroll details |
+| `AttendanceTest` | 13 - check-in, GPS geofence, validation, role access, positive late minutes, checkout work hours/overtime, overnight shifts |
+| `ApiAuthorizationTest` | 20 - API auth, ownership, duplicate prevention, inactive users, role/permission boundaries, attendance CRUD + export, HR calculate vs generate denial, server-side generation with reimbursements |
+| `PayrollCalculationTest` | 2 - absent record creation/penalty with exclusions, salary rule penalty fields sync |
+| `UserSeederTest` | 1 - seeder resolves roles/departments/job titles by name and is idempotent |
+| `Auth/*`, `ProfileTest` | 25 - login, employee-only registration, password reset/update, profile management |
+| `ShiftTest`, `UserDefaultShiftTest`, `PayrollBulkTest`, `ExampleTest` | 8 - shifts (3), default shift (1), bulk payroll (2), smoke tests (2) |
 
 ## Authorization Matrix
 
-Role middleware redirects unauthorized users to `/dashboard`; record-level ownership checks return `403`.
+Web role middleware redirects unauthorized users to `/dashboard`; record-level ownership checks return `403`. API role middleware returns `403` for the wrong role, and inactive API accounts are rejected with `401`.
 
 | Area | Guest | Employee | HR | Admin |
 |------|-------|----------|----|-------|
-| `/employee/*` | → login | ✅ own records | → dashboard | → dashboard |
+| `/employee/*` | → login | ✅ own records | ✅ own records | ✅ own records |
 | `/hr/*` | → login | → dashboard | ✅ | ✅ |
 | `/admin/*` | → login | → dashboard | → dashboard | ✅ |
-| Other employee's leave/reimbursement | → login | 403 | ✅ (HR view) | ✅ |
+| Other employee's leave/reimbursement | → login | 403 | ✅ (review/approve) | ✅ |
 | `/api/employee/*` | 401 | ✅ own records | 403 | 403 |
-| `/api/admin/*` | 401 | 403 | 403 | ✅ |
-| `/api/admin/payrolls/*` | 401 | 403 | 403 | ✅ |
+| `/api/admin/attendances` (view/create/update/export) | 401 | 403 | ✅ | ✅ |
+| `DELETE /api/admin/attendances/{attendance}` | 401 | 403 | 403 | ✅ |
+| `/api/admin/payrolls/calculate` and `bulk-calculate` | 401 | 403 | ✅ (`payrolls.view`) | ✅ |
+| `/api/admin/payrolls/generate-from-calculation` | 401 | 403 | 403 (`payrolls.create` not granted) | ✅ |
+
+- Self-approval of leave or reimbursement requests is blocked for HR and admin (validation error on web/JSON 422), including admin direct-update/store requests.
+- HR and admin can open the `/employee/*` panel (linked from their layouts), but those controllers scope all data to the authenticated user's own records.
+- API login: `POST /api/login` is public and throttled; `POST /api/logout` and `GET /api/user` require a valid Sanctum token.
 
 ## Production Deployment
 
@@ -606,19 +637,20 @@ Role middleware redirects unauthorized users to `/dashboard`; record-level owner
 |------------|--------|------------|
 | **Business logic in controllers** | Some CRUD logic still lives in controllers | Extract remaining workflows into services |
 | **GPS tolerance** | Check-in radius is fixed per location | Adjust `radius_meter` per location |
-| **Neo-brutalism design** | Heavy CSS shadows may not render consistently | Test on target devices/browsers |
+| **Neuro-brutalism design** | Heavy CSS shadows may not render consistently | Test on target devices/browsers |
 | **No 2FA** | No two-factor authentication | Add 2FA via Fortify |
 | **Queue worker required** | Emails are queued and need a worker | Run `php artisan queue:work` in production |
+| **REST API scope** | API covers auth, attendance, and payroll only | Use the web panel for leave and reimbursement workflows |
 
 ## CI/CD
 
-GitHub Actions runs on every push to `main` and `interface/neurobrutalism`, on pull requests to `main`, and daily at 06:00 UTC:
-- Install dependencies (`composer install`, `npm ci`)
+GitHub Actions runs on pushes to `main` and `interface/neurobrutalism`, on pull requests to `main`, and daily at 06:00 UTC:
+- Setup PHP 8.3 (`pdo_mysql`, `mbstring`, `zip`) and Node.js 22
+- Install Composer dependencies and run `composer audit`
+- Install npm dependencies with `npm ci` and run `npm audit --audit-level=high`
 - Build frontend assets (`npm run build`)
-- Setup MySQL database
-- Run migrations
-- Run PHPUnit tests
-- Report PASS / FAIL
+- Start a MySQL 8.0 service and run migrations (`php artisan migrate --force`)
+- Run PHPUnit tests (`php artisan test`)
 
 See `.github/workflows/test.yml` for the pipeline configuration.
 

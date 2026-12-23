@@ -17,10 +17,10 @@
             @method('PUT')
             <div class="mb-4">
                 <label class="neo-label">Leave Type</label>
-                <select name="tipe_cuti" class="neo-select" required>
-                    <option value="sick" {{ $leave->tipe_cuti == 'sick' ? 'selected' : '' }}>Sick Leave</option>
-                    <option value="annual" {{ $leave->tipe_cuti == 'annual' ? 'selected' : '' }}>Annual Leave</option>
-                    <option value="unpaid" {{ $leave->tipe_cuti == 'unpaid' ? 'selected' : '' }}>Unpaid Leave</option>
+                <select name="jenis_cuti" class="neo-select" required>
+                    <option value="sick" {{ $leave->jenis_cuti == 'sick' ? 'selected' : '' }}>Sick Leave</option>
+                    <option value="annual" {{ $leave->jenis_cuti == 'annual' ? 'selected' : '' }}>Annual Leave</option>
+                    <option value="unpaid" {{ $leave->jenis_cuti == 'unpaid' ? 'selected' : '' }}>Unpaid Leave</option>
                 </select>
             </div>
 

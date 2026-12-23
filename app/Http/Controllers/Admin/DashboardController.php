@@ -82,9 +82,9 @@ class DashboardController extends Controller
 
         // Leave type distribution
         $leaveTypes = [
-            'sick' => Leave::where('tipe_cuti', 'sick')->count(),
-            'annual' => Leave::where('tipe_cuti', 'annual')->count(),
-            'unpaid' => Leave::where('tipe_cuti', 'unpaid')->count(),
+            'sick' => Leave::where('jenis_cuti', 'sick')->count(),
+            'annual' => Leave::where('jenis_cuti', 'annual')->count(),
+            'unpaid' => Leave::where('jenis_cuti', 'unpaid')->count(),
         ];
 
         return view('admin.dashboard.index', compact(

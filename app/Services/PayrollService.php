@@ -6,6 +6,7 @@ use App\Mail\PayrollStatusMail;
 use App\Models\AuditLog;
 use App\Models\Payroll;
 use App\Models\User;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
 
@@ -20,7 +21,14 @@ class PayrollService
         $data = $this->normalize($data);
         $data['status_pembayaran'] = 'pending';
 
-        $payroll = Payroll::create($data);
+        try {
+            $payroll = Payroll::create($data);
+        } catch (UniqueConstraintViolationException) {
+            throw ValidationException::withMessages([
+                'payroll' => 'A payroll already exists for this employee and period.',
+            ]);
+        }
+
         $this->syncDetails($payroll, $data);
 
         AuditLog::record('payroll.created', $payroll, [], $payroll->fresh()->toArray());
@@ -34,10 +42,21 @@ class PayrollService
 
         $old = $payroll->toArray();
 
+        if (! array_key_exists('reimbursements', $data) || $data['reimbursements'] === null) {
+            $data['reimbursements'] = $payroll->reimbursements ?? 0;
+        }
+
         $data = $this->normalize($data);
         unset($data['status_pembayaran']);
 
-        $payroll->update($data);
+        try {
+            $payroll->update($data);
+        } catch (UniqueConstraintViolationException) {
+            throw ValidationException::withMessages([
+                'payroll' => 'A payroll already exists for this employee and period.',
+            ]);
+        }
+
         $this->syncDetails($payroll, $data);
 
         AuditLog::record('payroll.updated', $payroll, $old, $payroll->fresh()->toArray());
@@ -113,6 +132,7 @@ class PayrollService
             'total_lembur' => $calculation['total_lembur'],
             'total_potongan' => $calculation['total_potongan'],
             'bonus' => $calculation['bonus'],
+            'reimbursements' => $calculation['reimbursements'],
             'total_gaji' => $calculation['total_gaji'],
             'status_pembayaran' => 'pending',
         ], $overrides);
@@ -136,19 +156,26 @@ class PayrollService
 
     private function normalize(array $data): array
     {
-        if (empty($data['gaji_pokok']) && ! empty($data['user_id'])) {
-            $user = \App\Models\User::find($data['user_id']);
+        if ((! isset($data['gaji_pokok']) || $data['gaji_pokok'] === '' || $data['gaji_pokok'] === null)
+            && ! empty($data['user_id'])) {
+            $user = User::find($data['user_id']);
             $data['gaji_pokok'] = $user?->jumlah_gaji ?? 0;
         }
 
-        $data['total_lembur'] = $data['total_lembur'] ?? 0;
-        $data['total_potongan'] = $data['total_potongan'] ?? 0;
-        $data['bonus'] = $data['bonus'] ?? 0;
+        $data['gaji_pokok'] = (float) ($data['gaji_pokok'] ?? 0);
+        $data['total_lembur'] = (float) ($data['total_lembur'] ?? 0);
+        $data['total_potongan'] = (float) ($data['total_potongan'] ?? 0);
+        $data['bonus'] = (float) ($data['bonus'] ?? 0);
+        $data['reimbursements'] = (float) ($data['reimbursements'] ?? 0);
         $data['status_pembayaran'] = $data['status_pembayaran'] ?? 'pending';
-        $data['total_gaji'] = $data['gaji_pokok']
+        $data['total_gaji'] = round(
+            $data['gaji_pokok']
             + $data['total_lembur']
             + $data['bonus']
-            - $data['total_potongan'];
+            + $data['reimbursements']
+            - $data['total_potongan'],
+            2
+        );
 
         return $data;
     }
@@ -160,8 +187,9 @@ class PayrollService
         $details = [
             'base' => [$data['gaji_pokok'], 'Basic salary'],
             'overtime' => [$data['total_lembur'], 'Overtime pay'],
-            'penalty' => [-$data['total_potongan'], 'Deductions'],
             'bonus' => [$data['bonus'], 'Bonus'],
+            'reimbursement' => [$data['reimbursements'] ?? 0, 'Reimbursements'],
+            'penalty' => [-$data['total_potongan'], 'Deductions'],
         ];
 
         foreach ($details as $tipe => [$amount, $description]) {

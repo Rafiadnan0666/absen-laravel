@@ -31,7 +31,7 @@
                         <tr>
                             <td class="font-bold">{{ $item->user->nama_lengkap ?? 'N/A' }}</td>
                             <td>
-                                <span class="neo-label">{{ strtoupper($item->tipe_cuti) }}</span>
+                                <span class="neo-label">{{ strtoupper($item->jenis_cuti) }}</span>
                             </td>
                             <td>
                                 {{ \Carbon\Carbon::parse($item->tanggal_mulai)->format('d M') }} - {{ \Carbon\Carbon::parse($item->tanggal_selesai)->format('d M Y') }}

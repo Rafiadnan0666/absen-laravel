@@ -30,7 +30,7 @@ class LeavePolicy
 
     public function update(User $user, Leave $model): bool
     {
-        if ($user->id === $model->user_id && $model->status === 'pending') {
+        if ($user->id === $model->user_id && $model->status_pengajuan === 'pending') {
             return true;
         }
         return $user->role && $user->role->hasPermission('leaves', 'approve');
@@ -38,7 +38,7 @@ class LeavePolicy
 
     public function delete(User $user, Leave $model): bool
     {
-        return $user->id === $model->user_id && $model->status === 'pending';
+        return $user->id === $model->user_id && $model->status_pengajuan === 'pending';
     }
 
     public function approve(User $user, Leave $model): bool

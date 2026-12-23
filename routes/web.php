@@ -60,7 +60,7 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::resource('users', UserController::class);
     Route::resource('attendances', AttendanceController::class);
-    Route::resource('leaves', LeaveController::class);
+    Route::resource('leaves', LeaveController::class)->parameters(['leaves' => 'leave']);
     Route::resource('payrolls', PayrollController::class);
     Route::resource('departments', DepartmentController::class);
     Route::resource('job-titles', JobTitleController::class);
@@ -96,7 +96,7 @@ Route::middleware(['auth'])->prefix('employee')->name('employee.')->group(functi
     Route::post('attendances/checkout', [App\Http\Controllers\Employee\AttendanceController::class, 'checkout'])->name('attendances.checkout');
     Route::get('attendances/logs', [App\Http\Controllers\Employee\AttendanceController::class, 'logs'])->name('attendances.logs');
     Route::get('attendances/location/{location}', [App\Http\Controllers\Employee\AttendanceController::class, 'getLocationData'])->name('attendances.location');
-    Route::resource('leaves', App\Http\Controllers\Employee\LeaveController::class);
+    Route::resource('leaves', App\Http\Controllers\Employee\LeaveController::class)->parameters(['leaves' => 'leave']);
     Route::resource('reimbursements', App\Http\Controllers\Employee\ReimbursementController::class);
     Route::resource('payrolls', App\Http\Controllers\Employee\PayrollController::class)->only(['index', 'show']);
     Route::resource('announcements', App\Http\Controllers\Employee\AnnouncementController::class)->only(['index', 'show']);

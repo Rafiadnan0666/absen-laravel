@@ -7,6 +7,7 @@ use App\Models\Payroll;
 use App\Models\User;
 use App\Services\PayrollService;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 class PayrollController extends Controller
 {
@@ -36,6 +37,7 @@ class PayrollController extends Controller
             'total_lembur' => 'nullable|numeric|min:0',
             'total_potongan' => 'nullable|numeric|min:0',
             'bonus' => 'nullable|numeric|min:0',
+            'reimbursements' => 'nullable|numeric|min:0',
         ]);
 
         if (! array_key_exists('gaji_pokok', $validated) || $validated['gaji_pokok'] === null) {
@@ -69,6 +71,7 @@ class PayrollController extends Controller
             'total_lembur' => 'nullable|numeric|min:0',
             'total_potongan' => 'nullable|numeric|min:0',
             'bonus' => 'nullable|numeric|min:0',
+            'reimbursements' => 'nullable|numeric|min:0',
         ]);
 
         if (! array_key_exists('gaji_pokok', $validated) || $validated['gaji_pokok'] === null) {
@@ -121,23 +124,48 @@ class PayrollController extends Controller
             'total_lembur' => 'nullable|numeric|min:0',
             'total_potongan' => 'nullable|numeric|min:0',
             'bonus' => 'nullable|numeric|min:0',
+            'reimbursements' => 'nullable|numeric|min:0',
         ]);
+
+        $created = 0;
+        $skipped = [];
 
         foreach ($validated['user_ids'] as $userId) {
             $user = User::find($userId);
+            if (! $user) {
+                continue;
+            }
+
             $data = [
                 'user_id' => $userId,
                 'periode_mulai' => $validated['periode_mulai'],
                 'periode_selesai' => $validated['periode_selesai'],
-                'gaji_pokok' => $user?->jumlah_gaji ?? 0,
+                'gaji_pokok' => $user->jumlah_gaji ?? 0,
                 'total_lembur' => $validated['total_lembur'] ?? 0,
                 'total_potongan' => $validated['total_potongan'] ?? 0,
                 'bonus' => $validated['bonus'] ?? 0,
+                'reimbursements' => $validated['reimbursements'] ?? 0,
             ];
-            $this->payrolls->create($data);
+
+            try {
+                $this->payrolls->create($data);
+                $created++;
+            } catch (ValidationException $e) {
+                $skipped[] = $user->nama_lengkap;
+            }
         }
 
-        return redirect()->route('admin.payrolls.index')->with('success', 'Payrolls created for selected employees');
+        $redirect = redirect()->route('admin.payrolls.index');
+
+        if ($created > 0) {
+            $redirect->with('success', $created.' payroll(s) created for selected employees');
+        }
+
+        if ($skipped !== []) {
+            $redirect->with('error', 'Skipped existing payroll for: '.implode(', ', $skipped));
+        }
+
+        return $redirect;
     }
 
     public function destroy(Payroll $payroll)

@@ -25,7 +25,7 @@
       </div>
       <div>
         <label class="neo-label">Leave Type</label>
-        <span class="neo-badge">{{ ucfirst($leave->tipe_cuti) }}</span>
+        <span class="neo-badge">{{ ucfirst($leave->jenis_cuti) }}</span>
       </div>
       <div>
         <label class="neo-label">Start Date</label>

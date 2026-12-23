@@ -14,7 +14,7 @@
 
             <div class="mb-6">
                 <label class="neo-label">Leave Type</label>
-                <select name="tipe_cuti" class="neo-select" required>
+                <select name="jenis_cuti" class="neo-select" required>
                     <option value="">Choose type...</option>
                     <option value="sick">Sick Leave</option>
                     <option value="annual">Annual Leave</option>

@@ -25,14 +25,14 @@
           @enderror
         </div>
         <div class="neo-form-group">
-          <label for="tipe_cuti" class="neo-label">Leave Type</label>
-          <select id="tipe_cuti" name="tipe_cuti" required class="neo-select">
+          <label for="jenis_cuti" class="neo-label">Leave Type</label>
+          <select id="jenis_cuti" name="jenis_cuti" required class="neo-select">
             <option value="">Select Type</option>
-            <option value="sick" {{ old('tipe_cuti') == 'sick' ? 'selected' : '' }}>Sick Leave</option>
-            <option value="annual" {{ old('tipe_cuti') == 'annual' ? 'selected' : '' }}>Annual Leave</option>
-            <option value="unpaid" {{ old('tipe_cuti') == 'unpaid' ? 'selected' : '' }}>Unpaid Leave</option>
+            <option value="sick" {{ old('jenis_cuti') == 'sick' ? 'selected' : '' }}>Sick Leave</option>
+            <option value="annual" {{ old('jenis_cuti') == 'annual' ? 'selected' : '' }}>Annual Leave</option>
+            <option value="unpaid" {{ old('jenis_cuti') == 'unpaid' ? 'selected' : '' }}>Unpaid Leave</option>
           </select>
-          @error('tipe_cuti')
+          @error('jenis_cuti')
             <p class="text-neo-red text-sm mt-1 font-bold">{{ $message }}</p>
           @enderror
         </div>

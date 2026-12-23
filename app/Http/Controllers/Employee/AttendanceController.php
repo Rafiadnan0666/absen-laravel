@@ -7,16 +7,19 @@ use App\Models\Attendance;
 use App\Models\AttendanceLog;
 use App\Models\Holiday;
 use App\Models\Location;
-use App\Models\OvertimeRule;
 use App\Models\SalaryRule;
-use App\Models\Shift;
 use App\Models\UserShift;
+use App\Services\ShiftScheduleService;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
-use Carbon\Carbon;
 
 class AttendanceController extends Controller
 {
+    public function __construct(
+        private readonly ShiftScheduleService $shifts
+    ) {}
+
     public function index(Request $request)
     {
         $query = Attendance::where('user_id', auth()->id());
@@ -44,6 +47,15 @@ class AttendanceController extends Controller
         $todayAttendance = Attendance::where('user_id', auth()->id())
             ->whereDate('tanggal', today())
             ->first();
+
+        if (! $todayAttendance) {
+            // Show an open overnight attendance from yesterday so it can be checked out.
+            $todayAttendance = Attendance::where('user_id', auth()->id())
+                ->whereDate('tanggal', today()->subDay())
+                ->whereNull('check_out')
+                ->latest('tanggal')
+                ->first();
+        }
 
         $userShift = UserShift::where('user_id', auth()->id())
             ->whereDate('tanggal_shift', today())
@@ -92,8 +104,8 @@ class AttendanceController extends Controller
     {
         $request->validate([
             'location_id' => 'required|exists:locations,id',
-            'latitude' => 'required|numeric',
-            'longitude' => 'required|numeric',
+            'latitude' => 'required|numeric|between:-90,90',
+            'longitude' => 'required|numeric|between:-180,180',
         ]);
 
         $location = Location::findOrFail($request->location_id);
@@ -104,37 +116,42 @@ class AttendanceController extends Controller
 
         if ($distance > $location->radius_meter) {
             return redirect()->route('employee.attendances.create')
-                ->with('error', 'You are outside the allowed radius for ' . $location->nama_lokasi .
-                    ' (Distance: ' . round($distance) . 'm / Limit: ' . $location->radius_meter . 'm)');
+                ->with('error', 'You are outside the allowed radius for '.$location->nama_lokasi.
+                    ' (Distance: '.round($distance).'m / Limit: '.$location->radius_meter.'m)');
         }
 
         $now = Carbon::now();
-        $userShift = UserShift::where('user_id', auth()->id())
-            ->whereDate('tanggal_shift', today())
-            ->with('shift')
+        $userShift = $this->shifts->shiftForCheckIn(auth()->id(), $now);
+        $attendanceDate = $userShift?->tanggal_shift?->copy()->startOfDay() ?? today();
+
+        $existing = Attendance::where('user_id', auth()->id())
+            ->whereDate('tanggal', $attendanceDate)
             ->first();
+
+        if ($existing) {
+            return redirect()->route('employee.attendances.create')
+                ->with('error', 'Already checked in for this shift/day.');
+        }
 
         $status = 'present';
         $menitTelat = 0;
 
         if ($userShift && $userShift->shift) {
-            $shiftStart = Carbon::parse($userShift->shift->jam_masuk);
-            $tolerance = $userShift->shift->toleransi_telat_menit ?? 0;
+            [$shiftStart] = $this->shifts->times($userShift->shift, $userShift->tanggal_shift);
+            $tolerance = (int) ($userShift->shift->toleransi_telat_menit ?? 0);
             $graceEnd = $shiftStart->copy()->addMinutes($tolerance);
 
-            if ($now->format('H:i:s') > $graceEnd->format('H:i:s')) {
+            if ($now->greaterThan($graceEnd)) {
                 $status = 'late';
-                $menitTelat = $now->diffInMinutes($shiftStart);
+                $menitTelat = (int) round($shiftStart->diffInMinutes($now));
             }
         }
 
-        $isHoliday = Holiday::where('tanggal', today())->exists();
-
-        $attendance = Attendance::create([
+        Attendance::create([
             'user_id' => auth()->id(),
-            'tanggal' => today(),
+            'tanggal' => $attendanceDate->toDateString(),
             'check_in' => $now->format('H:i:s'),
-            'status_hadir' => $isHoliday ? 'holiday' : $status,
+            'status_hadir' => $status,
             'menit_telat' => $menitTelat,
             'location_id' => $request->location_id,
             'face_verified' => false,
@@ -150,17 +167,19 @@ class AttendanceController extends Controller
             'device' => 'web',
         ]);
 
-        $distanceMsg = round($distance) . 'm from office';
+        $this->forgetMonthlyStatsCache();
+
+        $distanceMsg = round($distance).'m from office';
 
         return redirect()->route('employee.attendances.create')
-            ->with('success', "Check-in successful! ({$distanceMsg}) ✅");
+            ->with('success', "Check-in successful! ({$distanceMsg})");
     }
 
     public function checkout(Request $request)
     {
         $request->validate([
-            'latitude' => 'required|numeric',
-            'longitude' => 'required|numeric',
+            'latitude' => 'required|numeric|between:-90,90',
+            'longitude' => 'required|numeric|between:-180,180',
         ]);
 
         $attendance = Attendance::where('user_id', auth()->id())
@@ -168,7 +187,14 @@ class AttendanceController extends Controller
             ->whereNull('check_out')
             ->first();
 
-        if (!$attendance) {
+        if (! $attendance) {
+            $attendance = Attendance::where('user_id', auth()->id())
+                ->whereDate('tanggal', today()->subDay())
+                ->whereNull('check_out')
+                ->first();
+        }
+
+        if (! $attendance) {
             return redirect()->route('employee.attendances.create')
                 ->with('error', 'No check-in record found for today.');
         }
@@ -182,47 +208,46 @@ class AttendanceController extends Controller
                 );
                 if ($distance > $location->radius_meter) {
                     return redirect()->route('employee.attendances.create')
-                        ->with('error', 'You must be at ' . $location->nama_lokasi .
-                            ' to check out (Distance: ' . round($distance) . 'm / Limit: ' . $location->radius_meter . 'm)');
+                        ->with('error', 'You must be at '.$location->nama_lokasi.
+                            ' to check out (Distance: '.round($distance).'m / Limit: '.$location->radius_meter.'m)');
                 }
             }
         }
 
         $now = Carbon::now();
-        $userShift = UserShift::where('user_id', auth()->id())
-            ->whereDate('tanggal_shift', today())
-            ->with('shift')
-            ->first();
+        $attendanceDate = $attendance->tanggal->copy()->startOfDay();
+        $userShift = $this->shifts->shiftForDate(auth()->id(), $attendanceDate);
 
         $menitPulangCepat = 0;
-        $isOvertime = false;
+        $jamLembur = null;
 
         if ($userShift && $userShift->shift) {
-            $shiftEnd = Carbon::parse($userShift->shift->jam_pulang);
-            if ($now->format('H:i:s') < $shiftEnd->format('H:i:s')) {
-                $menitPulangCepat = $now->diffInMinutes($shiftEnd);
-            } elseif ($now->format('H:i:s') > $shiftEnd->format('H:i:s')) {
-                $isOvertime = true;
+            [, $shiftEnd] = $this->shifts->times($userShift->shift, $attendanceDate);
+
+            if ($now->lessThan($shiftEnd)) {
+                $menitPulangCepat = (int) round($now->diffInMinutes($shiftEnd));
+            } elseif ($now->greaterThan($shiftEnd)) {
+                $overtimeMinutes = (int) round($shiftEnd->diffInMinutes($now));
+                if ($overtimeMinutes > 0) {
+                    $jamLembur = sprintf(
+                        '%02d:%02d:%02d',
+                        intdiv($overtimeMinutes, 60),
+                        $overtimeMinutes % 60,
+                        0
+                    );
+                }
             }
         }
 
-        $checkIn = Carbon::parse($attendance->check_in);
-        $totalMinutes = $checkIn->diffInMinutes($now);
-        $hours = floor($totalMinutes / 60);
-        $minutes = $totalMinutes % 60;
-        $seconds = $totalMinutes * 60 - $hours * 3600 - $minutes * 60;
+        $checkIn = Carbon::parse(
+            $attendanceDate->format('Y-m-d').' '.$attendance->check_in->format('H:i:s')
+        );
+        $totalSeconds = max(0, (int) round($checkIn->diffInSeconds($now)));
+        $hours = intdiv($totalSeconds, 3600);
+        $minutes = intdiv($totalSeconds % 3600, 60);
+        $seconds = $totalSeconds % 60;
         $jamKerja = sprintf('%02d:%02d:%02d', $hours, $minutes, $seconds);
 
-        $jamLembur = null;
-        if ($isOvertime) {
-            $overtimeRules = OvertimeRule::orderBy('minimal_jam')->get();
-            $overtimeMinutes = $now->diffInMinutes(Carbon::parse($userShift->shift->jam_pulang));
-            if ($overtimeMinutes > 0) {
-                $jamLembur = sprintf('%02d:%02d:%02d', floor($overtimeMinutes / 60), $overtimeMinutes % 60, 0);
-            }
-        }
-
-        // Calculate late penalty from SalaryRule
         $latePenalty = 0;
         if ($attendance->menit_telat > 0) {
             $salaryRule = SalaryRule::where('tipe_gaji', auth()->user()->tipe_gaji)->first();
@@ -247,11 +272,13 @@ class AttendanceController extends Controller
             'device' => 'web',
         ]);
 
+        $this->forgetMonthlyStatsCache();
+
         $overtimeMsg = $jamLembur ? " Overtime: {$jamLembur}" : '';
-        $penaltyMsg = $latePenalty > 0 ? " Late penalty: Rp " . number_format($latePenalty, 0, ',', '.') : '';
+        $penaltyMsg = $latePenalty > 0 ? ' Late penalty: Rp '.number_format($latePenalty, 0, ',', '.') : '';
 
         return redirect()->route('employee.attendances.create')
-            ->with('success', "Check-out successful! Work hours: {$jamKerja}{$overtimeMsg}{$penaltyMsg} ✅");
+            ->with('success', "Check-out successful! Work hours: {$jamKerja}{$overtimeMsg}{$penaltyMsg}");
     }
 
     public function logs()
@@ -263,18 +290,23 @@ class AttendanceController extends Controller
         return view('employee.attendances.logs', compact('logs'));
     }
 
+    private function forgetMonthlyStatsCache(): void
+    {
+        $userId = auth()->id();
+        $now = Carbon::now();
+
+        Cache::forget('monthly_stats_'.$userId.'_'.$now->format('Y_m'));
+        Cache::forget('monthly_stats_'.$userId.'_'.$now->copy()->subDay()->format('Y_m'));
+    }
+
     private function getMonthlyStats()
     {
         $userId = auth()->id();
         $now = Carbon::now();
-        
-        // Cache the results for 10 minutes
-        $cacheKey = 'monthly_stats_' . $userId . '_' . $now->format('Y_m');
-        
+
+        $cacheKey = 'monthly_stats_'.$userId.'_'.$now->format('Y_m');
+
         return Cache::remember($cacheKey, 600, function () use ($userId, $now) {
-            $month = $now->format('Y-m');
-            
-            // Fetch all necessary data in a single query where possible
             $attendances = Attendance::where('user_id', $userId)
                 ->whereMonth('tanggal', $now->month)
                 ->whereYear('tanggal', $now->year)
@@ -284,24 +316,30 @@ class AttendanceController extends Controller
             $totalDays = $attendances->count();
             $presentDays = $attendances->whereIn('status_hadir', ['present', 'late'])->count();
             $lateDays = $attendances->where('status_hadir', 'late')->count();
-            $absentDays = $totalDays - $presentDays;
+            $absentDays = $attendances->where('status_hadir', 'absent')->count();
 
             $totalWorkMinutes = $attendances->whereNotNull('jam_kerja')->sum(function ($a) {
-                if (!$a->jam_kerja) return 0;
+                if (! $a->jam_kerja) {
+                    return 0;
+                }
                 return $a->jam_kerja->hour * 60 + $a->jam_kerja->minute;
             });
 
             $totalOvertimeMinutes = $attendances->whereNotNull('jam_lembur')->sum(function ($a) {
-                if (!$a->jam_lembur) return 0;
+                if (! $a->jam_lembur) {
+                    return 0;
+                }
                 return $a->jam_lembur->hour * 60 + $a->jam_lembur->minute;
             });
 
             $weeklyData = [];
             for ($i = 6; $i >= 0; $i--) {
                 $day = $now->copy()->subDays($i);
-                $dayAttendance = $attendances->firstWhere('tanggal', $day->format('Y-m-d'));
+                $dayAttendance = $attendances->first(
+                    fn ($attendance) => $attendance->tanggal->toDateString() === $day->toDateString()
+                );
                 $jamKerja = $dayAttendance ? $dayAttendance->jam_kerja : null;
-                
+
                 $weeklyData[] = [
                     'date' => $day->format('D'),
                     'status' => $dayAttendance ? $dayAttendance->status_hadir : 'none',
@@ -316,8 +354,8 @@ class AttendanceController extends Controller
                 'late_days' => $lateDays,
                 'absent_days' => $absentDays,
                 'attendance_rate' => $totalDays > 0 ? round(($presentDays / $totalDays) * 100) : 0,
-                'total_work_hours' => $totalWorkMinutes > 0 ? floor($totalWorkMinutes / 60) . 'h ' . ($totalWorkMinutes % 60) . 'm' : '0h 0m',
-                'total_overtime' => $totalOvertimeMinutes > 0 ? floor($totalOvertimeMinutes / 60) . 'h ' . ($totalOvertimeMinutes % 60) . 'm' : '0h 0m',
+                'total_work_hours' => $totalWorkMinutes > 0 ? floor($totalWorkMinutes / 60).'h '.($totalWorkMinutes % 60).'m' : '0h 0m',
+                'total_overtime' => $totalOvertimeMinutes > 0 ? floor($totalOvertimeMinutes / 60).'h '.($totalOvertimeMinutes % 60).'m' : '0h 0m',
                 'weekly' => $weeklyData,
             ];
         });

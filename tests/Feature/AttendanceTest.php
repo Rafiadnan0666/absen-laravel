@@ -5,6 +5,9 @@ namespace Tests\Feature;
 use App\Models\Attendance;
 use App\Models\AttendanceLog;
 use App\Models\Location;
+use App\Models\Shift;
+use App\Models\UserShift;
+use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\InteractsWithRoles;
 use Tests\TestCase;
@@ -22,6 +25,12 @@ class AttendanceTest extends TestCase
     {
         parent::setUp();
         $this->seedRoles();
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
     }
 
     private function createOffice(int $radiusMeter = 100): Location
@@ -162,5 +171,116 @@ class AttendanceTest extends TestCase
             ->get(route('admin.attendances.index'));
 
         $response->assertRedirect(route('dashboard'));
+    }
+
+    public function test_late_check_in_records_positive_late_minutes(): void
+    {
+        $user = $this->createEmployee();
+        $location = $this->createOffice(100);
+        $shift = Shift::where('nama_shift', 'Regular')->firstOrFail();
+
+        UserShift::create([
+            'user_id' => $user->id,
+            'shift_id' => $shift->id,
+            'tanggal_shift' => '2026-01-05',
+        ]);
+
+        Carbon::setTestNow(Carbon::parse('2026-01-05 08:20:00'));
+
+        $response = $this->actingAs($user)->post(route('employee.attendances.store'), [
+            'location_id' => $location->id,
+            'latitude' => self::OFFICE_LATITUDE,
+            'longitude' => self::OFFICE_LONGITUDE,
+        ]);
+
+        $response->assertRedirect(route('employee.attendances.create'));
+        $response->assertSessionHas('success');
+
+        $attendance = Attendance::where('user_id', $user->id)->firstOrFail();
+        $this->assertSame('late', $attendance->status_hadir);
+        $this->assertSame(20, (int) $attendance->menit_telat);
+    }
+
+    public function test_check_out_calculates_work_hours_and_overtime(): void
+    {
+        $user = $this->createEmployee();
+        $shift = Shift::where('nama_shift', 'Regular')->firstOrFail();
+
+        UserShift::create([
+            'user_id' => $user->id,
+            'shift_id' => $shift->id,
+            'tanggal_shift' => '2026-01-05',
+        ]);
+
+        Attendance::create([
+            'user_id' => $user->id,
+            'tanggal' => '2026-01-05',
+            'check_in' => '08:00:00',
+            'status_hadir' => 'present',
+            'menit_telat' => 0,
+            'menit_pulang_cepat' => 0,
+            'face_verified' => false,
+        ]);
+
+        Carbon::setTestNow(Carbon::parse('2026-01-05 18:30:00'));
+
+        $response = $this->actingAs($user)->post(route('employee.attendances.checkout'), [
+            'latitude' => self::OFFICE_LATITUDE,
+            'longitude' => self::OFFICE_LONGITUDE,
+        ]);
+
+        $response->assertRedirect(route('employee.attendances.create'));
+        $response->assertSessionHas('success');
+
+        $attendance = Attendance::where('user_id', $user->id)->firstOrFail();
+        $this->assertSame('18:30:00', $attendance->check_out->format('H:i:s'));
+        $this->assertSame('10:30:00', $attendance->jam_kerja->format('H:i:s'));
+        $this->assertSame('01:30:00', $attendance->jam_lembur->format('H:i:s'));
+        $this->assertSame(0, (int) $attendance->menit_pulang_cepat);
+    }
+
+    public function test_overnight_shift_check_in_and_checkout_use_shift_date_and_overtime(): void
+    {
+        $user = $this->createEmployee();
+        $location = $this->createOffice(100);
+        $shift = Shift::create([
+            'nama_shift' => 'Night',
+            'jam_masuk' => '20:00',
+            'jam_pulang' => '05:00',
+            'toleransi_telat_menit' => 15,
+            'is_default' => false,
+        ]);
+
+        UserShift::create([
+            'user_id' => $user->id,
+            'shift_id' => $shift->id,
+            'tanggal_shift' => '2026-01-05',
+        ]);
+
+        Carbon::setTestNow(Carbon::parse('2026-01-05 20:05:00'));
+
+        $this->actingAs($user)->post(route('employee.attendances.store'), [
+            'location_id' => $location->id,
+            'latitude' => self::OFFICE_LATITUDE,
+            'longitude' => self::OFFICE_LONGITUDE,
+        ])->assertSessionHas('success');
+
+        $attendance = Attendance::where('user_id', $user->id)->firstOrFail();
+        $this->assertSame('2026-01-05', $attendance->tanggal->toDateString());
+        $this->assertSame('present', $attendance->status_hadir);
+        $this->assertSame(0, (int) $attendance->menit_telat);
+
+        Carbon::setTestNow(Carbon::parse('2026-01-06 05:30:00'));
+
+        $this->actingAs($user)->post(route('employee.attendances.checkout'), [
+            'latitude' => self::OFFICE_LATITUDE,
+            'longitude' => self::OFFICE_LONGITUDE,
+        ])->assertSessionHas('success');
+
+        $attendance->refresh();
+        $this->assertSame('2026-01-05', $attendance->tanggal->toDateString());
+        $this->assertSame('05:30:00', $attendance->check_out->format('H:i:s'));
+        $this->assertSame('09:25:00', $attendance->jam_kerja->format('H:i:s'));
+        $this->assertSame('00:30:00', $attendance->jam_lembur->format('H:i:s'));
     }
 }
