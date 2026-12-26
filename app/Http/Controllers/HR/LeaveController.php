@@ -2,12 +2,15 @@
 
 namespace App\Http\Controllers\HR;
 
+use App\Http\Controllers\Concerns\GuardsSelfApproval;
 use App\Http\Controllers\Controller;
 use App\Models\Leave;
 use Illuminate\Http\Request;
 
 class LeaveController extends Controller
 {
+    use GuardsSelfApproval;
+
     public function index(Request $request)
     {
         $query = Leave::with('user');
@@ -34,13 +37,23 @@ class LeaveController extends Controller
 
     public function approve(Leave $leave)
     {
-        $leave->update(['status_pengajuan' => 'approved']);
+        $this->ensureNotOwnRequest($leave->user_id, 'approval', 'leave request');
+
+        $leave->update([
+            'status_pengajuan' => 'approved',
+            'approved_by' => auth()->id(),
+        ]);
         return back()->with('success', 'Leave approved successfully');
     }
 
     public function reject(Leave $leave)
     {
-        $leave->update(['status_pengajuan' => 'rejected']);
+        $this->ensureNotOwnRequest($leave->user_id, 'approval', 'leave request');
+
+        $leave->update([
+            'status_pengajuan' => 'rejected',
+            'approved_by' => auth()->id(),
+        ]);
         return back()->with('success', 'Leave rejected successfully');
     }
 

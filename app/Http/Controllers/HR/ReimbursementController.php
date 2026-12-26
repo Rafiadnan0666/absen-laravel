@@ -2,12 +2,15 @@
 
 namespace App\Http\Controllers\HR;
 
+use App\Http\Controllers\Concerns\GuardsSelfApproval;
 use App\Http\Controllers\Controller;
 use App\Models\Reimbursement;
 use Illuminate\Http\Request;
 
 class ReimbursementController extends Controller
 {
+    use GuardsSelfApproval;
+
     public function index(Request $request)
     {
         $query = Reimbursement::with('user');
@@ -35,13 +38,23 @@ class ReimbursementController extends Controller
 
     public function approve(Reimbursement $reimbursement)
     {
-        $reimbursement->update(['status' => 'approved']);
+        $this->ensureNotOwnRequest($reimbursement->user_id, 'approval', 'reimbursement request');
+
+        $reimbursement->update([
+            'status' => 'approved',
+            'approved_by' => auth()->id(),
+        ]);
         return back()->with('success', 'Reimbursement approved successfully');
     }
 
     public function reject(Reimbursement $reimbursement)
     {
-        $reimbursement->update(['status' => 'rejected']);
+        $this->ensureNotOwnRequest($reimbursement->user_id, 'approval', 'reimbursement request');
+
+        $reimbursement->update([
+            'status' => 'rejected',
+            'approved_by' => auth()->id(),
+        ]);
         return back()->with('success', 'Reimbursement rejected successfully');
     }
 

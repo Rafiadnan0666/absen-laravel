@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Concerns\GuardsSelfApproval;
 use App\Http\Controllers\Controller;
 use App\Models\Reimbursement;
 use App\Models\User;
@@ -9,6 +10,8 @@ use Illuminate\Http\Request;
 
 class ReimbursementController extends Controller
 {
+    use GuardsSelfApproval;
+
     public function index(Request $request)
     {
         $query = Reimbursement::with('user', 'approver');
@@ -75,7 +78,10 @@ class ReimbursementController extends Controller
         ]);
 
         if ($validated['status'] !== 'pending') {
+            $this->ensureNotOwnRequest((int) $validated['user_id'], 'status', 'reimbursement request');
             $validated['approved_by'] = auth()->id();
+        } else {
+            $validated['approved_by'] = null;
         }
 
         Reimbursement::create($validated);
@@ -102,8 +108,14 @@ class ReimbursementController extends Controller
             'status' => 'required|in:pending,approved,rejected',
         ]);
 
-        if ($validated['status'] !== $reimbursement->status && $validated['status'] !== 'pending') {
+        $newStatus = $validated['status'];
+        $statusChanged = $newStatus !== $reimbursement->status;
+
+        if ($statusChanged && in_array($newStatus, ['approved', 'rejected'], true)) {
+            $this->ensureNotOwnRequest($reimbursement->user_id, 'status', 'reimbursement request');
             $validated['approved_by'] = auth()->id();
+        } elseif ($newStatus === 'pending') {
+            $validated['approved_by'] = null;
         }
 
         $reimbursement->update($validated);
@@ -118,6 +130,8 @@ class ReimbursementController extends Controller
 
     public function approve(Reimbursement $reimbursement)
     {
+        $this->ensureNotOwnRequest($reimbursement->user_id, 'approval', 'reimbursement request');
+
         $reimbursement->update([
             'status' => 'approved',
             'approved_by' => auth()->id(),
@@ -127,6 +141,8 @@ class ReimbursementController extends Controller
 
     public function reject(Reimbursement $reimbursement)
     {
+        $this->ensureNotOwnRequest($reimbursement->user_id, 'approval', 'reimbursement request');
+
         $reimbursement->update([
             'status' => 'rejected',
             'approved_by' => auth()->id(),
@@ -141,10 +157,14 @@ class ReimbursementController extends Controller
             return redirect()->route('admin.reimbursements.index')->with('error', 'No items selected');
         }
 
-        Reimbursement::whereIn('id', $ids)->where('status', 'pending')
-            ->update(['status' => 'approved', 'approved_by' => auth()->id()]);
+        $query = Reimbursement::whereIn('id', $ids)->where('status', 'pending');
+        if ((clone $query)->where('user_id', auth()->id())->exists()) {
+            $this->ensureNotOwnRequest((int) auth()->id(), 'approval', 'reimbursement request');
+        }
 
-        return redirect()->route('admin.reimbursements.index')->with('success', count($ids) . ' reimbursements approved');
+        $count = $query->update(['status' => 'approved', 'approved_by' => auth()->id()]);
+
+        return redirect()->route('admin.reimbursements.index')->with('success', $count . ' reimbursements approved');
     }
 
     public function bulkReject(Request $request)
@@ -154,10 +174,14 @@ class ReimbursementController extends Controller
             return redirect()->route('admin.reimbursements.index')->with('error', 'No items selected');
         }
 
-        Reimbursement::whereIn('id', $ids)->where('status', 'pending')
-            ->update(['status' => 'rejected', 'approved_by' => auth()->id()]);
+        $query = Reimbursement::whereIn('id', $ids)->where('status', 'pending');
+        if ((clone $query)->where('user_id', auth()->id())->exists()) {
+            $this->ensureNotOwnRequest((int) auth()->id(), 'approval', 'reimbursement request');
+        }
 
-        return redirect()->route('admin.reimbursements.index')->with('success', count($ids) . ' reimbursements rejected');
+        $count = $query->update(['status' => 'rejected', 'approved_by' => auth()->id()]);
+
+        return redirect()->route('admin.reimbursements.index')->with('success', $count . ' reimbursements rejected');
     }
 
     public function export(Request $request)

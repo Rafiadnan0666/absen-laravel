@@ -40,6 +40,15 @@ class AttendanceController extends Controller
             ->whereDate('tanggal', today())
             ->first();
 
+        if (!$todayAttendance) {
+            // Show an open overnight attendance from yesterday so it can be checked out.
+            $todayAttendance = Attendance::where('user_id', auth()->id())
+                ->whereDate('tanggal', today()->subDay())
+                ->whereNull('check_out')
+                ->latest('tanggal')
+                ->first();
+        }
+
         $userShift = UserShift::where('user_id', auth()->id())
             ->whereDate('tanggal_shift', today())
             ->with('shift')
@@ -145,6 +154,13 @@ class AttendanceController extends Controller
             ->first();
 
         if (!$attendance) {
+            $attendance = Attendance::where('user_id', auth()->id())
+                ->whereDate('tanggal', today()->subDay())
+                ->whereNull('check_out')
+                ->first();
+        }
+
+        if (!$attendance) {
             return redirect()->route('employee.attendances.create')
                 ->with('error', 'No check-in record found for today.');
         }
@@ -165,25 +181,53 @@ class AttendanceController extends Controller
         }
 
         $now = Carbon::now();
+        $attendanceDate = $attendance->tanggal->copy()->startOfDay();
         $userShift = UserShift::where('user_id', auth()->id())
-            ->whereDate('tanggal_shift', today())
+            ->whereDate('tanggal_shift', $attendanceDate)
             ->with('shift')
             ->first();
 
         $menitPulangCepat = 0;
+        $jamLembur = null;
+
         if ($userShift && $userShift->shift) {
-            $shiftEnd = Carbon::parse($userShift->shift->jam_pulang);
-            if ($now->format('H:i:s') < $shiftEnd->format('H:i:s')) {
-                $menitPulangCepat = $now->diffInMinutes($shiftEnd);
+            $shiftStart = Carbon::parse($attendanceDate->format('Y-m-d') . ' ' . $userShift->shift->jam_masuk);
+            $shiftEnd = Carbon::parse($attendanceDate->format('Y-m-d') . ' ' . $userShift->shift->jam_pulang);
+
+            if ($shiftEnd->lessThanOrEqualTo($shiftStart)) {
+                $shiftEnd->addDay();
+            }
+
+            if ($now->lessThan($shiftEnd)) {
+                $menitPulangCepat = (int) round($now->diffInMinutes($shiftEnd));
+            } elseif ($now->greaterThan($shiftEnd)) {
+                $overtimeMinutes = (int) round($shiftEnd->diffInMinutes($now));
+                if ($overtimeMinutes > 0) {
+                    $jamLembur = sprintf(
+                        '%02d:%02d:%02d',
+                        intdiv($overtimeMinutes, 60),
+                        $overtimeMinutes % 60,
+                        0
+                    );
+                }
             }
         }
 
-        $checkIn = Carbon::parse($attendance->check_in);
-        $jamKerja = $checkIn->diff($now)->format('%H:%I:%S');
+        $checkIn = Carbon::parse(
+            $attendanceDate->format('Y-m-d') . ' ' . $attendance->check_in->format('H:i:s')
+        );
+        $totalSeconds = max(0, (int) round($checkIn->diffInSeconds($now)));
+        $jamKerja = sprintf(
+            '%02d:%02d:%02d',
+            intdiv($totalSeconds, 3600),
+            intdiv($totalSeconds % 3600, 60),
+            $totalSeconds % 60
+        );
 
         $attendance->update([
             'check_out' => $now->format('H:i:s'),
             'jam_kerja' => $jamKerja,
+            'jam_lembur' => $jamLembur,
             'menit_pulang_cepat' => $menitPulangCepat,
         ]);
 

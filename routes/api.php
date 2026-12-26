@@ -19,7 +19,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::apiResource('users', ApiUserController::class);
     Route::apiResource('attendances', ApiAttendanceController::class);
-    Route::apiResource('leaves', ApiLeaveController::class);
+    Route::apiResource('leaves', ApiLeaveController::class)->parameters(['leaves' => 'leave']);
     Route::apiResource('payrolls', ApiPayrollController::class)->only(['index', 'show']);
     Route::apiResource('reimbursements', ApiReimbursementController::class);
     Route::apiResource('departments', ApiDepartmentController::class)->only(['index', 'show']);

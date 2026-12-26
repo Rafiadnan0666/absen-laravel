@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Concerns\GuardsSelfApproval;
 use App\Http\Controllers\Controller;
 use App\Models\Leave;
 use App\Models\User;
@@ -9,6 +10,8 @@ use Illuminate\Http\Request;
 
 class LeaveController extends Controller
 {
+    use GuardsSelfApproval;
+
     public function index(Request $request)
     {
         $query = Leave::with('user', 'approver');
@@ -93,8 +96,14 @@ class LeaveController extends Controller
             'status_pengajuan' => 'required|in:pending,approved,rejected',
         ]);
 
-        if ($validated['status_pengajuan'] !== $leave->status_pengajuan && $validated['status_pengajuan'] !== 'pending') {
+        $newStatus = $validated['status_pengajuan'];
+        $statusChanged = $newStatus !== $leave->status_pengajuan;
+
+        if ($statusChanged && in_array($newStatus, ['approved', 'rejected'], true)) {
+            $this->ensureNotOwnRequest($leave->user_id, 'status_pengajuan', 'leave request');
             $validated['approved_by'] = auth()->id();
+        } elseif ($newStatus === 'pending') {
+            $validated['approved_by'] = null;
         }
 
         $leave->update($validated);
@@ -109,6 +118,8 @@ class LeaveController extends Controller
 
     public function approve(Leave $leave)
     {
+        $this->ensureNotOwnRequest($leave->user_id, 'approval', 'leave request');
+
         $leave->update([
             'status_pengajuan' => 'approved',
             'approved_by' => auth()->id(),
@@ -118,6 +129,8 @@ class LeaveController extends Controller
 
     public function reject(Leave $leave)
     {
+        $this->ensureNotOwnRequest($leave->user_id, 'approval', 'leave request');
+
         $leave->update([
             'status_pengajuan' => 'rejected',
             'approved_by' => auth()->id(),
@@ -132,10 +145,14 @@ class LeaveController extends Controller
             return redirect()->route('admin.leaves.index')->with('error', 'No items selected');
         }
 
-        Leave::whereIn('id', $ids)->where('status_pengajuan', 'pending')
-            ->update(['status_pengajuan' => 'approved', 'approved_by' => auth()->id()]);
+        $query = Leave::whereIn('id', $ids)->where('status_pengajuan', 'pending');
+        if ((clone $query)->where('user_id', auth()->id())->exists()) {
+            $this->ensureNotOwnRequest((int) auth()->id(), 'approval', 'leave request');
+        }
 
-        return redirect()->route('admin.leaves.index')->with('success', count($ids) . ' leaves approved');
+        $count = $query->update(['status_pengajuan' => 'approved', 'approved_by' => auth()->id()]);
+
+        return redirect()->route('admin.leaves.index')->with('success', $count . ' leaves approved');
     }
 
     public function bulkReject(Request $request)
@@ -145,10 +162,14 @@ class LeaveController extends Controller
             return redirect()->route('admin.leaves.index')->with('error', 'No items selected');
         }
 
-        Leave::whereIn('id', $ids)->where('status_pengajuan', 'pending')
-            ->update(['status_pengajuan' => 'rejected', 'approved_by' => auth()->id()]);
+        $query = Leave::whereIn('id', $ids)->where('status_pengajuan', 'pending');
+        if ((clone $query)->where('user_id', auth()->id())->exists()) {
+            $this->ensureNotOwnRequest((int) auth()->id(), 'approval', 'leave request');
+        }
 
-        return redirect()->route('admin.leaves.index')->with('success', count($ids) . ' leaves rejected');
+        $count = $query->update(['status_pengajuan' => 'rejected', 'approved_by' => auth()->id()]);
+
+        return redirect()->route('admin.leaves.index')->with('success', $count . ' leaves rejected');
     }
 
     public function export(Request $request)

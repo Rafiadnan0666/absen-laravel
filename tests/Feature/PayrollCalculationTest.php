@@ -8,6 +8,7 @@ use App\Models\Attendance;
 use App\Models\UserShift;
 use App\Models\Shift;
 use App\Models\Role;
+use App\Models\SalaryRule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -92,5 +93,45 @@ class PayrollCalculationTest extends TestCase
         $response = $this->actingAs($employee)->get(route('employee.payrolls.index'));
 
         $response->assertStatus(200);
+    }
+
+    public function test_payroll_calculation_applies_absent_penalty(): void
+    {
+        $adminRole = Role::factory()->create(['nama_role' => 'admin']);
+        $admin = User::factory()->create(['role_id' => $adminRole->id]);
+        $employeeRole = Role::factory()->create(['nama_role' => 'employee']);
+        $employee = User::factory()->create([
+            'role_id' => $employeeRole->id,
+            'tipe_gaji' => 'monthly',
+            'jumlah_gaji' => 4400000,
+        ]);
+
+        SalaryRule::create([
+            'tipe_gaji' => 'monthly',
+            'rate_lembur' => 10000,
+            'penalti_telat_per_menit' => 1000,
+            'penalti_tidak_hadir' => 150000,
+        ]);
+
+        foreach (['2026-01-05', '2026-01-06'] as $date) {
+            Attendance::create([
+                'user_id' => $employee->id,
+                'tanggal' => $date,
+                'status_hadir' => 'absent',
+                'menit_telat' => 0,
+                'menit_pulang_cepat' => 0,
+                'face_verified' => false,
+            ]);
+        }
+
+        $response = $this->actingAs($admin)->getJson(route('admin.payrolls.calculate', [
+            'user_id' => $employee->id,
+            'periode_mulai' => '2026-01-01',
+            'periode_selesai' => '2026-01-31',
+        ]));
+
+        $response->assertOk();
+        $this->assertSame(2, $response->json('absent_days'));
+        $this->assertEquals(300000, $response->json('total_potongan'));
     }
 }

@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Models\{Leave, Location, Role, Shift, User, UserShift, Attendance};
+use App\Models\{Leave, Location, Role, Shift, User, UserShift, Attendance, Reimbursement};
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Tests\TestCase;
@@ -84,5 +84,141 @@ class SecurityTest extends TestCase
 
         $this->assertSame(60, (int) Attendance::where('user_id', $me->id)->value('menit_telat'));
         Carbon::setTestNow();
+    }
+
+    public function test_hr_cannot_approve_or_reject_own_leave_on_web(): void
+    {
+        $hr = $this->user('hr');
+        $leave = Leave::factory()->create([
+            'user_id' => $hr->id,
+            'status_pengajuan' => 'pending',
+        ]);
+
+        $this->actingAs($hr)->post(route('hr.leaves.approve', $leave))
+            ->assertRedirect()
+            ->assertSessionHasErrors('approval');
+        $this->assertSame('pending', $leave->fresh()->status_pengajuan);
+        $this->assertNull($leave->fresh()->approved_by);
+
+        $this->actingAs($hr)->post(route('hr.leaves.reject', $leave))
+            ->assertRedirect()
+            ->assertSessionHasErrors('approval');
+        $this->assertSame('pending', $leave->fresh()->status_pengajuan);
+        $this->assertNull($leave->fresh()->approved_by);
+    }
+
+    public function test_hr_can_still_approve_another_employees_leave_on_web(): void
+    {
+        $hr = $this->user('hr');
+        $employee = $this->user('employee');
+        $leave = Leave::factory()->create([
+            'user_id' => $employee->id,
+            'status_pengajuan' => 'pending',
+        ]);
+
+        $this->actingAs($hr)->post(route('hr.leaves.approve', $leave))
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $leave->refresh();
+        $this->assertSame('approved', $leave->status_pengajuan);
+        $this->assertEquals($hr->id, $leave->approved_by);
+    }
+
+    public function test_admin_cannot_approve_own_leave_on_web(): void
+    {
+        $admin = $this->user('admin');
+        $leave = Leave::factory()->create([
+            'user_id' => $admin->id,
+            'jenis_cuti' => 'annual',
+            'status_pengajuan' => 'pending',
+        ]);
+
+        $this->actingAs($admin)->post(route('admin.leaves.approve', $leave))
+            ->assertSessionHasErrors('approval');
+        $this->assertSame('pending', $leave->fresh()->status_pengajuan);
+        $this->assertNull($leave->fresh()->approved_by);
+
+        $this->actingAs($admin)->put(route('admin.leaves.update', $leave), [
+            'user_id' => $admin->id,
+            'jenis_cuti' => 'annual',
+            'tanggal_mulai' => now()->addDays(2)->toDateString(),
+            'tanggal_selesai' => now()->addDays(3)->toDateString(),
+            'alasan' => 'Attempting to approve my own leave request',
+            'status_pengajuan' => 'approved',
+        ])->assertSessionHasErrors('status_pengajuan');
+        $this->assertSame('pending', $leave->fresh()->status_pengajuan);
+        $this->assertNull($leave->fresh()->approved_by);
+
+        $this->actingAs($admin)->post(route('admin.leaves.bulkApprove'), [
+            'ids' => [$leave->id],
+        ])->assertSessionHasErrors('approval');
+        $this->assertSame('pending', $leave->fresh()->status_pengajuan);
+        $this->assertNull($leave->fresh()->approved_by);
+    }
+
+    public function test_hr_and_admin_cannot_approve_own_reimbursements_on_web(): void
+    {
+        $hr = $this->user('hr');
+        $hrReimbursement = Reimbursement::factory()->create([
+            'user_id' => $hr->id,
+            'status' => 'pending',
+        ]);
+
+        $this->actingAs($hr)->post(route('hr.reimbursements.approve', $hrReimbursement))
+            ->assertSessionHasErrors('approval');
+        $this->assertSame('pending', $hrReimbursement->fresh()->status);
+
+        $admin = $this->user('admin');
+        $adminReimbursement = Reimbursement::factory()->create([
+            'user_id' => $admin->id,
+            'status' => 'pending',
+        ]);
+
+        $this->actingAs($admin)->post(route('admin.reimbursements.approve', $adminReimbursement))
+            ->assertSessionHasErrors('approval');
+        $this->assertSame('pending', $adminReimbursement->fresh()->status);
+
+        $this->actingAs($admin)->put(route('admin.reimbursements.update', $adminReimbursement), [
+            'user_id' => $admin->id,
+            'kategori' => 'medical',
+            'jumlah' => 100000,
+            'deskripsi' => 'Attempting to approve my own reimbursement request',
+            'status' => 'approved',
+        ])->assertSessionHasErrors('status');
+        $this->assertSame('pending', $adminReimbursement->fresh()->status);
+
+        $this->actingAs($admin)->post(route('admin.reimbursements.bulkApprove'), [
+            'ids' => [$adminReimbursement->id],
+        ])->assertSessionHasErrors('approval');
+        $this->assertSame('pending', $adminReimbursement->fresh()->status);
+    }
+
+    public function test_hr_and_admin_can_still_approve_other_employees_requests(): void
+    {
+        $hr = $this->user('hr');
+        $employee = $this->user('employee');
+        $reimbursement = Reimbursement::factory()->create([
+            'user_id' => $employee->id,
+            'status' => 'pending',
+        ]);
+
+        $this->actingAs($hr)->post(route('hr.reimbursements.approve', $reimbursement))
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+        $this->assertSame('approved', $reimbursement->fresh()->status);
+        $this->assertEquals($hr->id, $reimbursement->fresh()->approved_by);
+
+        $admin = $this->user('admin');
+        $employeeLeave = Leave::factory()->create([
+            'user_id' => $employee->id,
+            'status_pengajuan' => 'pending',
+        ]);
+
+        $this->actingAs($admin)->post(route('admin.leaves.bulkApprove'), [
+            'ids' => [$employeeLeave->id],
+        ])->assertRedirect();
+        $this->assertSame('approved', $employeeLeave->fresh()->status_pengajuan);
+        $this->assertEquals($admin->id, $employeeLeave->fresh()->approved_by);
     }
 }

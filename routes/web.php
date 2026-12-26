@@ -70,7 +70,7 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
 
     Route::resource('users', UserController::class);
     Route::resource('attendances', AttendanceController::class);
-    Route::resource('leaves', LeaveController::class);
+    Route::resource('leaves', LeaveController::class)->parameters(['leaves' => 'leave']);
     Route::resource('payrolls', PayrollController::class);
     Route::resource('departments', DepartmentController::class);
     Route::resource('job-titles', JobTitleController::class);
@@ -88,15 +88,17 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::resource('overtime-rules', OvertimeRuleController::class);
     Route::resource('payroll-details', PayrollDetailController::class);
 
-    Route::post('leaves/{leave}/approve', [LeaveController::class, 'approve'])->name('leaves.approve');
-    Route::post('leaves/{leave}/reject', [LeaveController::class, 'reject'])->name('leaves.reject');
+    // Bulk routes must come before the parameterized approve/reject routes,
+    // otherwise e.g. "leaves/bulk/approve" is matched by "leaves/{leave}/approve".
     Route::post('leaves/bulk/approve', [LeaveController::class, 'bulkApprove'])->name('leaves.bulkApprove');
     Route::post('leaves/bulk/reject', [LeaveController::class, 'bulkReject'])->name('leaves.bulkReject');
+    Route::post('leaves/{leave}/approve', [LeaveController::class, 'approve'])->name('leaves.approve');
+    Route::post('leaves/{leave}/reject', [LeaveController::class, 'reject'])->name('leaves.reject');
 
-    Route::post('reimbursements/{reimbursement}/approve', [ReimbursementController::class, 'approve'])->name('reimbursements.approve');
-    Route::post('reimbursements/{reimbursement}/reject', [ReimbursementController::class, 'reject'])->name('reimbursements.reject');
     Route::post('reimbursements/bulk/approve', [ReimbursementController::class, 'bulkApprove'])->name('reimbursements.bulkApprove');
     Route::post('reimbursements/bulk/reject', [ReimbursementController::class, 'bulkReject'])->name('reimbursements.bulkReject');
+    Route::post('reimbursements/{reimbursement}/approve', [ReimbursementController::class, 'approve'])->name('reimbursements.approve');
+    Route::post('reimbursements/{reimbursement}/reject', [ReimbursementController::class, 'reject'])->name('reimbursements.reject');
 });
 
 Route::middleware(['auth'])->prefix('employee')->name('employee.')->group(function () {
@@ -104,7 +106,7 @@ Route::middleware(['auth'])->prefix('employee')->name('employee.')->group(functi
     Route::resource('attendances', App\Http\Controllers\Employee\AttendanceController::class)->only(['index', 'create', 'store']);
     Route::post('attendances/checkout', [App\Http\Controllers\Employee\AttendanceController::class, 'checkout'])->name('attendances.checkout');
     Route::get('attendances/logs', [App\Http\Controllers\Employee\AttendanceController::class, 'logs'])->name('attendances.logs');
-    Route::resource('leaves', App\Http\Controllers\Employee\LeaveController::class);
+    Route::resource('leaves', App\Http\Controllers\Employee\LeaveController::class)->parameters(['leaves' => 'leave']);
     Route::resource('reimbursements', App\Http\Controllers\Employee\ReimbursementController::class);
     Route::resource('payrolls', App\Http\Controllers\Employee\PayrollController::class)->only(['index', 'show']);
     Route::resource('announcements', App\Http\Controllers\Employee\AnnouncementController::class)->only(['index', 'show']);

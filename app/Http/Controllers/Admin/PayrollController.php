@@ -158,7 +158,7 @@ class PayrollController extends Controller
                 $totalOvertimeMinutes += $a->jam_lembur->hour * 60 + $a->jam_lembur->minute;
             }
             $totalLateMinutes += $a->menit_telat ?? 0;
-            if (($a->status_hadir ?? '') === 'alfa') {
+            if (in_array($a->status_hadir ?? '', ['absent', 'alfa'], true)) {
                 $absentDays++;
             }
         }
